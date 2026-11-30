@@ -126,13 +126,16 @@ def _refresh_gateway_for_server(serverapp, config, log, config_project_number=No
     remote_ksm = getattr(
         getattr(serverapp, "kernel_spec_manager", None), "remote_manager", None
     )
-    if remote_ksm is not None and hasattr(remote_ksm, "_get_endpoint_for_user_filter"):
+    if remote_ksm is not None:
         base_endpoint = url_path_join(
             gateway_client.url, gateway_client.kernelspecs_endpoint
         )
-        remote_ksm.base_endpoint = remote_ksm._get_endpoint_for_user_filter(
-            base_endpoint
-        )
+        if hasattr(remote_ksm, "_get_endpoint_for_user_filter"):
+            remote_ksm.base_endpoint = remote_ksm._get_endpoint_for_user_filter(
+                base_endpoint
+            )
+        else:
+            remote_ksm.base_endpoint = base_endpoint
         remote_ksm.base_resource_endpoint = url_path_join(
             gateway_client.url, gateway_client.kernelspecs_resource_endpoint
         )

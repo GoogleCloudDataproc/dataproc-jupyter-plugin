@@ -318,6 +318,57 @@ const deriveDrawerState = (
 const isInvalidCatalogName = (name: string): boolean =>
   name.trim() !== '' && !CATALOG_NAME_REGEX.test(name.trim());
 
+const METASTORE_SERVICE_NAME = 'metastore.googleapis.com';
+
+const isMetastoreApiDisabledError = (error: unknown): boolean => {
+  const errorResponse = (
+    error as {
+      errorResponse?: {
+        error?: {
+          code?: number;
+          message?: string;
+          details?: Array<{
+            reason?: string;
+            metadata?: { service?: string };
+          }>;
+        };
+      };
+    }
+  )?.errorResponse;
+
+  const errorCode = errorResponse?.error?.code;
+  if (errorCode !== undefined && errorCode !== 403) {
+    return false;
+  }
+
+  const details = errorResponse?.error?.details;
+  if (Array.isArray(details)) {
+    const serviceDisabledDetails = details.filter(
+      detail => detail?.reason === 'SERVICE_DISABLED'
+    );
+    if (serviceDisabledDetails.length > 0) {
+      return serviceDisabledDetails.some(
+        detail =>
+          !detail?.metadata?.service ||
+          detail.metadata.service === METASTORE_SERVICE_NAME
+      );
+    }
+  }
+
+  const errorMessage = (
+    errorResponse?.error?.message ||
+    (error instanceof Error ? error.message : String(error))
+  ).toLowerCase();
+
+  return (
+    errorMessage.includes('has not been used in project') ||
+    ((errorMessage.includes(METASTORE_SERVICE_NAME) ||
+      errorMessage.includes('metastore api')) &&
+      (errorMessage.includes('is disabled') ||
+        errorMessage.includes('not enabled')))
+  );
+};
+
 export interface IMetastoreEditDrawerProps {
   open: boolean;
   config: IMetastoreConfig;
@@ -536,14 +587,7 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
       .catch(error => {
         if (!cancelled) {
           setDpmsServicesList([]);
-          const errorResponse = (error as any)?.errorResponse;
-          const errorMessage =
-            error instanceof Error ? error.message : String(error);
-          if (
-            errorResponse?.error?.code === 403 ||
-            errorMessage.includes('has not been used in project') ||
-            errorMessage.includes('is disabled')
-          ) {
+          if (isMetastoreApiDisabledError(error)) {
             setEnableLink(
               `${METASTORE_API_URL}?project=${encodeURIComponent(
                 state.projectId.trim()

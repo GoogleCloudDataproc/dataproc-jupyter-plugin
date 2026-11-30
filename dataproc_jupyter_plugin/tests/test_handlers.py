@@ -23,6 +23,7 @@ from dataproc_jupyter_plugin import (
     _DynamicGatewayKernelSpecManager,
     _link_jupyter_server_extension,
 )
+from dataproc_jupyter_plugin.handlers import _refresh_gateway_for_server
 from dataproc_jupyter_plugin.services import biglake
 from dataproc_jupyter_plugin.tests import mocks
 from google.cloud import jupyter_config
@@ -344,6 +345,48 @@ def test_dynamic_gateway_kernelspec_manager_falls_back_without_user_filter():
         )
     finally:
         gateway_client.url = original_url
+
+
+def test_refresh_gateway_for_server_updates_remote_ksm_without_user_filter(monkeypatch):
+    gateway_client = GatewayClient.instance()
+    original_url = gateway_client.url
+    original_ws_url = gateway_client.ws_url
+    original_auth_token = gateway_client.auth_token
+    renewer = getattr(gateway_client, "gateway_token_renewer", None)
+    original_created = getattr(renewer, "_created", None)
+    try:
+        monkeypatch.setattr(
+            "dataproc_jupyter_plugin.handlers.clear_gcloud_cache", Mock()
+        )
+        monkeypatch.setattr(
+            "dataproc_jupyter_plugin.handlers.gcp_region", lambda: "us-central1"
+        )
+        monkeypatch.setattr(
+            "dataproc_jupyter_plugin.handlers.gcp_project_number", lambda: "123"
+        )
+        remote_ksm = SimpleNamespace(
+            base_endpoint="",
+            base_resource_endpoint="",
+        )
+        fake_serverapp = SimpleNamespace(
+            kernel_spec_manager=SimpleNamespace(remote_manager=remote_ksm),
+            kernel_manager=SimpleNamespace(remote_manager=None),
+        )
+        _refresh_gateway_for_server(fake_serverapp, Config(), Mock(), "")
+        assert (
+            remote_ksm.base_endpoint
+            == "https://123-dot-us-central1.kernels.googleusercontent.com/api/kernelspecs"
+        )
+        assert (
+            remote_ksm.base_resource_endpoint
+            == "https://123-dot-us-central1.kernels.googleusercontent.com/kernelspecs"
+        )
+    finally:
+        gateway_client.url = original_url
+        gateway_client.ws_url = original_ws_url
+        gateway_client.auth_token = original_auth_token
+        if renewer is not None and original_created is not None:
+            renewer._created = original_created
 
 
 async def test_login_refreshes_gateway_and_lists_remote_runtime_templates(

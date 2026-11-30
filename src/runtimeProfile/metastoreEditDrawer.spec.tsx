@@ -569,9 +569,9 @@ describe('MetastoreEditDrawer interactions', () => {
     expect(dialog?.textContent).toContain('API Not Enabled');
     expect(dialog?.textContent).toContain(METASTORE_API_NOT_ENABLED_MESSAGE);
 
-    const enableBtn = Array.from(
-      dialog?.querySelectorAll('button') ?? []
-    ).find(b => b.textContent?.trim() === 'Enable') as HTMLButtonElement;
+    const enableBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      b => b.textContent?.trim() === 'Enable'
+    ) as HTMLButtonElement;
     await click(enableBtn);
 
     expect(openSpy).toHaveBeenCalledWith(
@@ -587,8 +587,18 @@ describe('MetastoreEditDrawer interactions', () => {
   it('closes the API Not Enabled dialog on Cancel without opening a link', async () => {
     const openSpy = jest.spyOn(window, 'open').mockImplementation();
     (metastoreServiceListAPI as jest.Mock).mockRejectedValueOnce(
-      Object.assign(new Error('API disabled'), {
-        errorResponse: { error: { code: 403 } }
+      Object.assign(new Error('Forbidden'), {
+        errorResponse: {
+          error: {
+            code: 403,
+            details: [
+              {
+                reason: 'SERVICE_DISABLED',
+                metadata: { service: 'metastore.googleapis.com' }
+              }
+            ]
+          }
+        }
       })
     );
 
@@ -598,14 +608,77 @@ describe('MetastoreEditDrawer interactions', () => {
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
-    const cancelBtn = Array.from(
-      dialog?.querySelectorAll('button') ?? []
-    ).find(b => b.textContent?.trim() === 'Cancel') as HTMLButtonElement;
+    const cancelBtn = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      b => b.textContent?.trim() === 'Cancel'
+    ) as HTMLButtonElement;
     await click(cancelBtn);
 
     expect(openSpy).not.toHaveBeenCalled();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     openSpy.mockRestore();
+  });
+
+  it('shows the error notification instead of the API Not Enabled dialog for IAM 403 permission errors', async () => {
+    const notifySpy = jest.spyOn(Notification, 'emit').mockImplementation();
+    const permissionError =
+      "Permission 'metastore.services.list' denied on resource '//metastore.googleapis.com/projects/my-project/locations/us-central1'";
+    (metastoreServiceListAPI as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error(permissionError), {
+        errorResponse: {
+          error: {
+            code: 403,
+            status: 'PERMISSION_DENIED',
+            message: permissionError
+          }
+        }
+      })
+    );
+
+    await renderDrawer();
+    await click(cards()[1]);
+    await wait();
+
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(notifySpy).toHaveBeenCalledWith(
+      `Failed to fetch Dataproc Metastore services: Error: ${permissionError}`,
+      'error',
+      { autoClose: 5000 }
+    );
+    notifySpy.mockRestore();
+  });
+
+  it('does not open the API Not Enabled dialog when SERVICE_DISABLED is for a different service', async () => {
+    const notifySpy = jest.spyOn(Notification, 'emit').mockImplementation();
+    const otherServiceError =
+      'Other API has not been used in project my-project before or it is disabled';
+    (metastoreServiceListAPI as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error(otherServiceError), {
+        errorResponse: {
+          error: {
+            code: 403,
+            message: otherServiceError,
+            details: [
+              {
+                reason: 'SERVICE_DISABLED',
+                metadata: { service: 'other.googleapis.com' }
+              }
+            ]
+          }
+        }
+      })
+    );
+
+    await renderDrawer();
+    await click(cards()[1]);
+    await wait();
+
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(notifySpy).toHaveBeenCalledWith(
+      `Failed to fetch Dataproc Metastore services: Error: ${otherServiceError}`,
+      'error',
+      { autoClose: 5000 }
+    );
+    notifySpy.mockRestore();
   });
 
   it('shows the API error notification when Dataproc Metastore services fail with a non-403 error', async () => {
