@@ -29,6 +29,7 @@ import {
   Select,
   TextField
 } from '@mui/material';
+import { Notification } from '@jupyterlab/apputils';
 import { EditDrawer } from '../controls/EditDrawer';
 import { ProjectSelectorModal } from '../controls/ProjectSelectorModal';
 import {
@@ -46,6 +47,11 @@ import {
   listIcebergCatalogsAPI
 } from '../utils/biglakeService';
 import { metastoreServiceListAPI } from '../utils/metastoreService';
+import ApiEnableDialog from '../utils/apiErrorPopup';
+import {
+  METASTORE_API_NOT_ENABLED_MESSAGE,
+  METASTORE_API_URL
+} from '../utils/const';
 import { authApi } from '../utils/utils';
 
 export const DATAPROC_METASTORE = 'Dataproc Metastore';
@@ -312,6 +318,57 @@ const deriveDrawerState = (
 const isInvalidCatalogName = (name: string): boolean =>
   name.trim() !== '' && !CATALOG_NAME_REGEX.test(name.trim());
 
+const METASTORE_SERVICE_NAME = 'metastore.googleapis.com';
+
+const isMetastoreApiDisabledError = (error: unknown): boolean => {
+  const errorResponse = (
+    error as {
+      errorResponse?: {
+        error?: {
+          code?: number;
+          message?: string;
+          details?: Array<{
+            reason?: string;
+            metadata?: { service?: string };
+          }>;
+        };
+      };
+    }
+  )?.errorResponse;
+
+  const errorCode = errorResponse?.error?.code;
+  if (errorCode !== undefined && errorCode !== 403) {
+    return false;
+  }
+
+  const details = errorResponse?.error?.details;
+  if (Array.isArray(details)) {
+    const serviceDisabledDetails = details.filter(
+      detail => detail?.reason === 'SERVICE_DISABLED'
+    );
+    if (serviceDisabledDetails.length > 0) {
+      return serviceDisabledDetails.some(
+        detail =>
+          !detail?.metadata?.service ||
+          detail.metadata.service === METASTORE_SERVICE_NAME
+      );
+    }
+  }
+
+  const errorMessage = (
+    errorResponse?.error?.message ||
+    (error instanceof Error ? error.message : String(error))
+  ).toLowerCase();
+
+  return (
+    errorMessage.includes('has not been used in project') ||
+    ((errorMessage.includes(METASTORE_SERVICE_NAME) ||
+      errorMessage.includes('metastore api')) &&
+      (errorMessage.includes('is disabled') ||
+        errorMessage.includes('not enabled')))
+  );
+};
+
 export interface IMetastoreEditDrawerProps {
   open: boolean;
   config: IMetastoreConfig;
@@ -347,6 +404,8 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
   const [dpmsServicesList, setDpmsServicesList] = useState<string[]>([]);
   const [isLoadingDpmsServices, setIsLoadingDpmsServices] =
     useState<boolean>(false);
+  const [apiDialogOpen, setApiDialogOpen] = useState<boolean>(false);
+  const [enableLink, setEnableLink] = useState<string>('');
 
   const update = (changes: Partial<IMetastoreDrawerState>) =>
     setState(prev => ({ ...prev, ...changes }));
@@ -384,6 +443,7 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
   // Reset the fields from the saved config each time the drawer opens, and
   // default empty project fields to the profile's project or signed-in project.
   useEffect(() => {
+    setApiDialogOpen(false);
     if (!open) {
       return;
     }
@@ -524,9 +584,23 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
           setDpmsServicesList(services);
         }
       })
-      .catch(() => {
+      .catch(error => {
         if (!cancelled) {
           setDpmsServicesList([]);
+          if (isMetastoreApiDisabledError(error)) {
+            setEnableLink(
+              `${METASTORE_API_URL}?project=${encodeURIComponent(
+                state.projectId.trim()
+              )}`
+            );
+            setApiDialogOpen(true);
+            return;
+          }
+          Notification.emit(
+            `Failed to fetch Dataproc Metastore services: ${error}`,
+            'error',
+            { autoClose: 5000 }
+          );
         }
       })
       .finally(() => {
@@ -909,6 +983,16 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
             : changeProjectId(selectedId)
         }
       />
+
+      {apiDialogOpen && (
+        <ApiEnableDialog
+          open={apiDialogOpen}
+          message={METASTORE_API_NOT_ENABLED_MESSAGE}
+          enableLink={enableLink}
+          onCancel={() => setApiDialogOpen(false)}
+          onEnable={() => setApiDialogOpen(false)}
+        />
+      )}
     </>
   );
 };
