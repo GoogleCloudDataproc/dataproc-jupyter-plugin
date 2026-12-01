@@ -38,7 +38,7 @@ import {
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// Mock ../handler/handler to prevent ../utils/const's module-level gcpServiceUrls IIFE from making API calls.
+
 jest.mock('../handler/handler', () => ({
   requestAPI: jest.fn().mockResolvedValue({
     dataproc_url: 'https://dataproc.googleapis.com/',
