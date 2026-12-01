@@ -1,0 +1,139 @@
+/**
+ * @license
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+import { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { IThemeManager } from '@jupyterlab/apputils';
+import { Signal } from '@lumino/signaling';
+import { Database } from './databaseInfo';
+
+const createMockThemeManager = (isLight = true) => {
+  const themeChanged = new Signal<IThemeManager, any>({} as IThemeManager);
+  const manager = {
+    theme: isLight ? 'JupyterLab Light' : 'JupyterLab Dark',
+    isLight: jest.fn(() => isLight),
+    themeChanged
+  } as unknown as IThemeManager;
+  return { manager, themeChanged };
+};
+
+describe('Database Widget', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let activeWidget: Database | null;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    activeWidget = null;
+  });
+
+  afterEach(() => {
+    activeWidget?.dispose();
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    jest.restoreAllMocks();
+  });
+
+  it('sets widget title and renders database info table rows', () => {
+    const { manager } = createMockThemeManager(true);
+    activeWidget = new Database(
+      'analytics_db',
+      'my-dpms-instance',
+      { analytics_db: 'Analytics database description' },
+      manager
+    );
+
+    expect(activeWidget.title.label).toBe('analytics_db');
+
+    act(() => {
+      root.render((activeWidget as any).render());
+    });
+
+    expect(container.querySelector('.title-overlay')?.textContent).toBe(
+      'analytics_db'
+    );
+    expect(container.querySelector('.db-title')?.textContent).toBe(
+      'Database info'
+    );
+
+    const rows = Array.from(container.querySelectorAll('tbody tr.tr-row')).map(
+      row =>
+        Array.from(row.querySelectorAll('td')).map(cell => cell.textContent)
+    );
+    expect(rows).toEqual([
+      ['Database name', 'analytics_db'],
+      ['Description', 'Analytics database description'],
+      ['DPMS Instance', 'my-dpms-instance']
+    ]);
+    expect(container.querySelectorAll('td.bold-column')).toHaveLength(3);
+  });
+
+  it('renders empty description cell when database title is absent from details map', () => {
+    const { manager } = createMockThemeManager(false);
+    activeWidget = new Database(
+      'missing_db',
+      'dpms-2',
+      { other_db: 'Other' },
+      manager
+    );
+
+    act(() => {
+      root.render((activeWidget as any).render());
+    });
+
+    const rows = Array.from(container.querySelectorAll('tbody tr.tr-row')).map(
+      row =>
+        Array.from(row.querySelectorAll('td')).map(cell => cell.textContent)
+    );
+    expect(rows).toEqual([
+      ['Database name', 'missing_db'],
+      ['Description', ''],
+      ['DPMS Instance', 'dpms-2']
+    ]);
+  });
+
+  it('updates on theme change and disconnects theme listener on dispose', () => {
+    let light = true;
+    const themeChanged = new Signal<IThemeManager, any>({} as IThemeManager);
+    const manager = {
+      theme: 'JupyterLab Light',
+      isLight: jest.fn(() => light),
+      themeChanged
+    } as unknown as IThemeManager;
+
+    activeWidget = new Database('db1', 'dpms-1', { db1: 'desc' }, manager);
+    const updateSpy = jest.spyOn(activeWidget, 'update');
+
+    expect(activeWidget.isLight).toBe(true);
+    light = false;
+    themeChanged.emit({ name: 'JupyterLab Dark' });
+
+    expect(activeWidget.isLight).toBe(false);
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+
+    activeWidget.dispose();
+    light = true;
+    themeChanged.emit({ name: 'JupyterLab Light' });
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+  });
+});
