@@ -151,11 +151,14 @@ describe('AuthLogin Widget and AuthLoginComponent', () => {
 
     originalLocation = window.location;
     mockReload = jest.fn();
-    delete (window as any).location;
-    (window as any).location = {
-      ...originalLocation,
-      reload: mockReload
-    };
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: {
+        ...originalLocation,
+        reload: mockReload
+      }
+    });
 
     mockApp = { id: 'mock-app' } as unknown as JupyterLab;
     mockLauncher = { add: jest.fn() } as unknown as ILauncher;
@@ -188,7 +191,11 @@ describe('AuthLogin Widget and AuthLoginComponent', () => {
     }
     container.remove();
     localStorage.clear();
-    (window as any).location = originalLocation;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: originalLocation
+    });
     jest.restoreAllMocks();
   });
 
