@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import React, { act } from 'react';
+import React from 'react';
+import { act } from 'react-dom/test-utils';
 import { createRoot, Root } from 'react-dom/client';
 import { JupyterLab } from '@jupyterlab/application';
 import { IThemeManager, Notification } from '@jupyterlab/apputils';
