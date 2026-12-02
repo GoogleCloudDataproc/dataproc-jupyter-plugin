@@ -38,15 +38,17 @@ import ConfigSelection from './configSelection';
 jest.mock('../../third-party-licenses.txt', () => 'Mock Third Party Licenses');
 
 jest.mock('../handler/handler', () => ({
-  requestAPI: jest.fn().mockResolvedValue({
-    dataproc_url: 'https://dataproc.googleapis.com/',
-    compute_url: 'https://compute.googleapis.com/compute',
-    metastore_url: 'https://metastore.googleapis.com/',
-    cloudkms_url: 'https://cloudkms.googleapis.com/',
-    cloudresourcemanager_url: 'https://cloudresourcemanager.googleapis.com/',
-    datacatalog_url: 'https://datacatalog.googleapis.com/',
-    storage_url: 'https://storage.googleapis.com/'
-  })
+  requestAPI: jest.fn(() =>
+    Promise.resolve({
+      dataproc_url: 'https://dataproc.googleapis.com/',
+      compute_url: 'https://compute.googleapis.com/compute',
+      metastore_url: 'https://metastore.googleapis.com/',
+      cloudkms_url: 'https://cloudkms.googleapis.com/',
+      cloudresourcemanager_url: 'https://cloudresourcemanager.googleapis.com/',
+      datacatalog_url: 'https://datacatalog.googleapis.com/',
+      storage_url: 'https://storage.googleapis.com/'
+    })
+  )
 }));
 
 jest.mock('../utils/utils', () => ({
@@ -126,6 +128,8 @@ jest.mock('../runtime/createRunTime', () => ({
   ))
 }));
 
+const defaultRequestAPIImpl = (requestAPI as jest.Mock).getMockImplementation();
+
 const flushPromises = () =>
   new Promise<void>(resolve => setTimeout(resolve, 0));
 
@@ -152,16 +156,18 @@ describe('ConfigSelection Component - Initialization and Display', () => {
       kernel_gateway_project_number?: string;
     } = {}
   ) => {
-    (requestAPI as jest.Mock).mockImplementation((endpoint: string) => {
-      if (endpoint === 'settings') {
-        return Promise.resolve({
-          enable_bigquery_integration: false,
-          kernel_gateway_project_number: '',
-          ...settings
-        });
+    (requestAPI as jest.Mock).mockImplementation(
+      (endpoint: string, ...args: unknown[]) => {
+        if (endpoint === 'settings') {
+          return Promise.resolve({
+            enable_bigquery_integration: false,
+            kernel_gateway_project_number: '',
+            ...settings
+          });
+        }
+        return defaultRequestAPIImpl?.(endpoint, ...args);
       }
-      return Promise.resolve({});
-    });
+    );
   };
 
   const renderComponent = async (
