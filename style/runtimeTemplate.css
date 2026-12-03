@@ -54,12 +54,16 @@
   font-weight: 400;
   font-size: 10px;
   line-height: 15px;
-  padding-left: 25px;
+  margin-left: 25px;
   color: var(--jp-ui-font-color2);
-  width: 35%;
+  width: 487px;
   overflow: hidden;
   word-wrap: break-word;
-  display: flex;
+}
+
+.create-runtime-sub-message-network .submit-job-learn-more {
+  display: inline;
+  white-space: nowrap;
 }
 
 .select-runtime-radio-style, .select-meta-store-radio-style {
@@ -208,4 +212,50 @@
 
 .input-error .MuiOutlinedInput-notchedOutline {
   border-color: red !important;
+}
+
+.shared-vpc-options-container {
+  margin-left: 25px;
+  width: 487px;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shared-vpc-option-group {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.shared-vpc-option-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.shared-vpc-option-row .shared-vpc-radio-style {
+  padding: 4px 10px 4px 0 !important;
+  margin: 0 !important;
+}
+
+.shared-vpc-input-wrapper {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-vpc-input-wrapper .shared-vpc-manual-input {
+  width: 100% !important;
+  margin-top: 0 !important;
+  background: var(--jp-layout-color0);
+  outline: none;
+}
+
+.shared-vpc-error-row {
+  padding-top: 6px;
+  padding-left: 30px;
+  display: flex;
+  align-items: center;
 }

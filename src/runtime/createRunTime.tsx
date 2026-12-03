@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import React, { ChangeEvent, useEffect, useState } from 'react';
+import React, { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { LabIcon } from '@jupyterlab/ui-components';
 import { IThemeManager, Notification } from '@jupyterlab/apputils';
 import {
@@ -38,6 +38,8 @@ import {
   GPU_DEFAULT,
   SECURITY_KEY,
   KEY_MESSAGE,
+  SHARED_SUBNETWORK_URI_MESSAGE,
+  isValidSharedSubnetworkUri,
   META_STORE_TYPES,
   SPARK_META_STORE_INFO_URL,
   DATAPROC_LIGHTNING_ENGINE_PROPERTY,
@@ -145,15 +147,17 @@ function CreateRunTime({
   const [networkTagSelected, setNetworkTagSelected] = useState([
     ...networkUris
   ]);
-  const [resourceAllocationDetail, setResourceAllocationDetail] = useState(
-    () => selectedRuntimeClone ? RESOURCE_ALLOCATION_DEFAULT : initializeKeysOnly(RESOURCE_ALLOCATION_DEFAULT)
+  const [resourceAllocationDetail, setResourceAllocationDetail] = useState(() =>
+    initializeKeysOnly(RESOURCE_ALLOCATION_DEFAULT)
   );
   const [resourceAllocationDetailUpdated, setResourceAllocationDetailUpdated] =
-    useState(() => selectedRuntimeClone ? RESOURCE_ALLOCATION_DEFAULT : initializeKeysOnly(RESOURCE_ALLOCATION_DEFAULT));
-  const [autoScalingDetail, setAutoScalingDetail] =
-    useState(() => selectedRuntimeClone ? AUTO_SCALING_DEFAULT : initializeKeysOnly(AUTO_SCALING_DEFAULT));
-  const [autoScalingDetailUpdated, setAutoScalingDetailUpdated] =
-    useState(() => selectedRuntimeClone ? AUTO_SCALING_DEFAULT : initializeKeysOnly(AUTO_SCALING_DEFAULT));
+    useState(() => initializeKeysOnly(RESOURCE_ALLOCATION_DEFAULT));
+  const [autoScalingDetail, setAutoScalingDetail] = useState(() =>
+    initializeKeysOnly(AUTO_SCALING_DEFAULT)
+  );
+  const [autoScalingDetailUpdated, setAutoScalingDetailUpdated] = useState(() =>
+    initializeKeysOnly(AUTO_SCALING_DEFAULT)
+  );
   const [gpuDetail, setGpuDetail] = useState(['']);
   const [gpuDetailUpdated, setGpuDetailUpdated] = useState(['']);
   const [expandResourceAllocation, setExpandResourceAllocation] =
@@ -182,7 +186,7 @@ function CreateRunTime({
   const [containerImageSelected, setContainerImageSelected] = useState('');
   const [serviceAccountSelected, setServiceAccountSelected] = useState('');
   const [userAccountSelected, setUserAccountSelected] = useState('');
-  const [networkList, setNetworklist] = useState([{}]);
+  const [networkList, setNetworklist] = useState<string[]>([]);
   const [subNetworkList, setSubNetworklist] = useState<string[]>([]);
   const [networkSelected, setNetworkSelected] = useState('');
   const [subNetworkSelected, setSubNetworkSelected] = useState('');
@@ -221,16 +225,23 @@ function CreateRunTime({
     []
   );
   const [sharedvpcSelected, setSharedvpcSelected] = useState('');
+  const [sharedVpcSelectionMode, setSharedVpcSelectionMode] = useState<
+    'select' | 'manual'
+  >('select');
+  const [manualSharedVpcSelected, setManualSharedVpcSelected] = useState('');
+  const [manualSharedVpcValidation, setManualSharedVpcValidation] =
+    useState(true);
+  const hasFetchedKeyRingsRef = useRef(false);
   const [gpuDetailChangeDone, setGpuDetailChangeDone] = useState(false);
 
   const [metastoreType, setMetastoreType] = useState('none');
   const [dataWarehouseDir, setDataWarehouseDir] = useState('');
   const [catalogName, setCatalogName] = useState('biglake');
-  const [metastoreDetail, setMetastoreDetail] = useState(
-    () => selectedRuntimeClone ? META_STORE_DEFAULT : initializeKeysOnly(META_STORE_DEFAULT)
+  const [metastoreDetail, setMetastoreDetail] = useState(() =>
+    initializeKeysOnly(META_STORE_DEFAULT)
   );
-  const [metastoreDetailUpdated, setMetastoreDetailUpdated] = useState(
-    () => selectedRuntimeClone ? META_STORE_DEFAULT : initializeKeysOnly(META_STORE_DEFAULT)
+  const [metastoreDetailUpdated, setMetastoreDetailUpdated] = useState(() =>
+    initializeKeysOnly(META_STORE_DEFAULT)
   );
   const gcsUrlRegex = /^gs:\/\/([a-z0-9][a-z0-9_.-]{1,61}[a-z0-9])(\/.*[^\/])?$/;
   const bucketNameRegex = /^(?:gs:\/\/)?([a-z0-9][a-z0-9_.-]{1,61}[a-z0-9])$/;
@@ -338,7 +349,6 @@ function CreateRunTime({
           updateLogic();
           listClustersAPI();
           listNetworksAPI();
-          listKeyRingsAPI();
           runtimeSharedProject();
         } else {
           setConfigLoading(false);
@@ -352,6 +362,19 @@ function CreateRunTime({
 
     initializeRuntime();
   }, [loggedIn, configError, loginError]);
+
+  useEffect(() => {
+    if (
+      loggedIn &&
+      !configError &&
+      !loginError &&
+      selectedEncryptionRadio === 'customerManaged' &&
+      !hasFetchedKeyRingsRef.current
+    ) {
+      hasFetchedKeyRingsRef.current = true;
+      listKeyRingsAPI();
+    }
+  }, [loggedIn, configError, loginError, selectedEncryptionRadio]);
 
   // This "follower" useEffect ensures that the display state (labelDetail)
   // is always synchronized with the draft state (labelDetailUpdated) after any "commit".
@@ -539,7 +562,7 @@ function CreateRunTime({
     if (
       !gpuDetailChangeDone &&
       (!selectedRuntimeClone ||
-        selectedRuntimeClone.runtimeConfig.properties[
+        selectedRuntimeClone.runtimeConfig?.properties?.[
           'spark.dataproc.executor.resource.accelerator.type'
         ] === 'l4' ||
         gpuDetailUpdated.includes(
@@ -688,7 +711,7 @@ function CreateRunTime({
       const displayName = jupyterSession?.displayName
         ? jupyterSession.displayName
         : '';
-      const runTimeID = name.split('/')[5] ? name.split('/')[5] : '';
+      const runTimeID = name?.split('/')?.[5] ?? '';
       const descriptionDetail = description ? description : '';
       const versionDetail = runtimeConfig?.version
         ? runtimeConfig.version
@@ -720,7 +743,7 @@ function CreateRunTime({
 
       let runtimeKeys: string[] = [];
       if (Object.keys(selectedRuntimeClone).length !== 0) {
-        if (selectedRuntimeClone.hasOwnProperty('labels')) {
+        if (selectedRuntimeClone.labels) {
           const updatedLabelDetail = Object.entries(
             selectedRuntimeClone.labels
           ).map(([k, v]) => `${k}:${v}`);
@@ -728,119 +751,124 @@ function CreateRunTime({
           // This logic only sets the draft 'labelDetailUpdated' state.
           // A separate useEffect hook will synchronize the display 'labelDetail' state to avoid a race condition.
           setLabelDetailUpdated(updatedLabelDetail);
-          for (const key in selectedRuntimeClone) {
-            runtimeKeys.push(key);
-          }
-
-          if (selectedRuntimeClone.runtimeConfig.hasOwnProperty('properties')) {
-            const incomingProperties = selectedRuntimeClone.runtimeConfig.properties;
-
-            const incomingGpuType = incomingProperties['spark.dataproc.executor.resource.accelerator.type'];
-            const isL4Gpu = incomingGpuType === 'l4';
-
-            const isGpuActiveOnLoad = Object.keys(incomingProperties).some(k => 
-              GPU_DEFAULT.some(i => i.split(':')[0] === k)
-            );
-
-            const resourceAllocationDetailList = RESOURCE_ALLOCATION_DEFAULT.map(item => {
-              const key = item.split(':')[0];
-              const incomingVal = incomingProperties[key];
-
-              if (isGpuActiveOnLoad) {
-                if (key === 'spark.executor.memoryOverhead') {
-                  return null;
-                }
-                if (isL4Gpu && key === 'spark.dataproc.executor.disk.size') {
-                  return null;
-                }
-              }
-
-              return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
-            }).filter((item): item is string => item !== null);
-
-            const autoScalingDetailList = AUTO_SCALING_DEFAULT.map(item => {
-              const key = item.split(':')[0];
-              const incomingVal = incomingProperties[key];
-              return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
-            });
-
-            const gpuDetailList = GPU_DEFAULT.map(item => {
-              const key = item.split(':')[0];
-              const incomingVal = incomingProperties[key];
-              return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
-            });
-
-            let metaStoreDetailList: string[] = [];
-            Object.entries(incomingProperties).forEach(([k, v]) => {
-              if (k.startsWith('spark.sql.catalog.')) {
-                metaStoreDetailList.push(`${k}:${v}`);
-              }
-            });
-
-            let otherDetailList: string[] = [];
-            Object.entries(incomingProperties).forEach(([k, v]) => {
-              const configurationExists = 
-                RESOURCE_ALLOCATION_DEFAULT.some(i => i.split(':')[0] === k) ||
-                AUTO_SCALING_DEFAULT.some(i => i.split(':')[0] === k) ||
-                GPU_DEFAULT.some(i => i.split(':')[0] === k) ||
-                k.startsWith('spark.sql.catalog.') ||
-                k.startsWith(DATAPROC_LIGHTNING_ENGINE_PROPERTY);
-
-              if (!configurationExists) {
-                otherDetailList.push(`${k}:${v}`);
-              }
-            });
-
-            const lightningVal = incomingProperties[DATAPROC_LIGHTNING_ENGINE_PROPERTY];
-            setLightningEngineEnabled(lightningVal === 'lightningEngine');
-
-            setResourceAllocationDetail(resourceAllocationDetailList);
-            setResourceAllocationDetailUpdated(resourceAllocationDetailList);
-            setAutoScalingDetail(autoScalingDetailList);
-            setAutoScalingDetailUpdated(autoScalingDetailList);
-            setMetastoreDetail(metaStoreDetailList);
-            setMetastoreDetailUpdated(metaStoreDetailList);
-            setPropertyDetail(otherDetailList);
-            setPropertyDetailUpdated(otherDetailList);
-
-            if (metaStoreDetailList.length > 0) {
-              setMetastoreType('biglake');
-              const warehouseProperty = metaStoreDetailList.find(prop =>
-                prop.substring(0, prop.indexOf(':')).endsWith('.warehouse')
-              );
-
-              if (warehouseProperty) {
-                const firstColonIndex = warehouseProperty.indexOf(':');
-                const warehouseUrl = warehouseProperty.substring(firstColonIndex + 1);
-                const warehouseKey = warehouseProperty.substring(0, firstColonIndex);
-                setDataWarehouseDir(warehouseUrl);
-                setIsValidDataWareHouseUrl(gcsUrlRegex.test(warehouseUrl));
-                const keyParts = warehouseKey.split('.');
-                if (keyParts.length > 3) {
-                  setCatalogName(keyParts[3]);
-                }
-              }
-              setExpandMetastore(false);
-            } else {
-              setMetastoreType('none');
-            }
-
-            const identityGpuPresent = Object.keys(incomingProperties).some(k => 
-              GPU_DEFAULT.some(i => i.split(':')[0] === k)
-            );
-            if (identityGpuPresent) {
-              setGpuChecked(true);
-              setExpandGpu(true);
-              setGpuDetail(gpuDetailList);
-              setGpuDetailUpdated(gpuDetailList);
-            } else {
-              setGpuChecked(false);
-              setGpuDetail(GPU_DEFAULT.map(item => `${item.split(':')[0]}:`));
-              setGpuDetailUpdated(GPU_DEFAULT.map(item => `${item.split(':')[0]}:`));
-            }
-            setGpuDetailChangeDone(true);
-          }
         }
+        for (const key in selectedRuntimeClone) {
+          runtimeKeys.push(key);
+        }
+
+        const incomingProperties =
+          selectedRuntimeClone.runtimeConfig?.properties ?? {};
+
+        const incomingGpuType =
+          incomingProperties['spark.dataproc.executor.resource.accelerator.type'];
+        const isL4Gpu = incomingGpuType === 'l4';
+
+        const isGpuActiveOnLoad = Object.keys(incomingProperties).some(k =>
+          GPU_DEFAULT.some(i => i.split(':')[0] === k)
+        );
+
+        const resourceAllocationDetailList = RESOURCE_ALLOCATION_DEFAULT.map(
+          item => {
+            const key = item.split(':')[0];
+            const incomingVal = incomingProperties[key];
+
+            if (isGpuActiveOnLoad) {
+              if (key === 'spark.executor.memoryOverhead') {
+                return null;
+              }
+              if (isL4Gpu && key === 'spark.dataproc.executor.disk.size') {
+                return null;
+              }
+            }
+
+            return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
+          }
+        ).filter((item): item is string => item !== null);
+
+        const autoScalingDetailList = AUTO_SCALING_DEFAULT.map(item => {
+          const key = item.split(':')[0];
+          const incomingVal = incomingProperties[key];
+          return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
+        });
+
+        const gpuDetailList = GPU_DEFAULT.map(item => {
+          const key = item.split(':')[0];
+          const incomingVal = incomingProperties[key];
+          return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
+        });
+
+        let metaStoreDetailList: string[] = [];
+        Object.entries(incomingProperties).forEach(([k, v]) => {
+          if (k.startsWith('spark.sql.catalog.')) {
+            metaStoreDetailList.push(`${k}:${v}`);
+          }
+        });
+
+        let otherDetailList: string[] = [];
+        Object.entries(incomingProperties).forEach(([k, v]) => {
+          const configurationExists =
+            RESOURCE_ALLOCATION_DEFAULT.some(i => i.split(':')[0] === k) ||
+            AUTO_SCALING_DEFAULT.some(i => i.split(':')[0] === k) ||
+            GPU_DEFAULT.some(i => i.split(':')[0] === k) ||
+            k.startsWith('spark.sql.catalog.') ||
+            k.startsWith(DATAPROC_LIGHTNING_ENGINE_PROPERTY);
+
+          if (!configurationExists) {
+            otherDetailList.push(`${k}:${v}`);
+          }
+        });
+
+        const lightningVal =
+          incomingProperties[DATAPROC_LIGHTNING_ENGINE_PROPERTY];
+        setLightningEngineEnabled(lightningVal === 'lightningEngine');
+
+        setResourceAllocationDetail(resourceAllocationDetailList);
+        setResourceAllocationDetailUpdated(resourceAllocationDetailList);
+        setAutoScalingDetail(autoScalingDetailList);
+        setAutoScalingDetailUpdated(autoScalingDetailList);
+        setMetastoreDetail(metaStoreDetailList);
+        setMetastoreDetailUpdated(metaStoreDetailList);
+        setPropertyDetail(otherDetailList);
+        setPropertyDetailUpdated(otherDetailList);
+
+        if (metaStoreDetailList.length > 0) {
+          setMetastoreType('biglake');
+          const warehouseProperty = metaStoreDetailList.find(prop =>
+            prop.substring(0, prop.indexOf(':')).endsWith('.warehouse')
+          );
+
+          if (warehouseProperty) {
+            const firstColonIndex = warehouseProperty.indexOf(':');
+            const warehouseUrl = warehouseProperty.substring(
+              firstColonIndex + 1
+            );
+            const warehouseKey = warehouseProperty.substring(0, firstColonIndex);
+            setDataWarehouseDir(warehouseUrl);
+            setIsValidDataWareHouseUrl(gcsUrlRegex.test(warehouseUrl));
+            const keyParts = warehouseKey.split('.');
+            if (keyParts.length > 3) {
+              setCatalogName(keyParts[3]);
+            }
+          }
+          setExpandMetastore(false);
+        } else {
+          setMetastoreType('none');
+        }
+
+        const identityGpuPresent = Object.keys(incomingProperties).some(k =>
+          GPU_DEFAULT.some(i => i.split(':')[0] === k)
+        );
+        if (identityGpuPresent) {
+          setGpuChecked(true);
+          setExpandGpu(true);
+          setGpuDetail(gpuDetailList);
+          setGpuDetailUpdated(gpuDetailList);
+        } else {
+          setGpuChecked(false);
+          setGpuDetail(GPU_DEFAULT.map(item => `${item.split(':')[0]}:`));
+          setGpuDetailUpdated(GPU_DEFAULT.map(item => `${item.split(':')[0]}:`));
+        }
+        setGpuDetailChangeDone(true);
       }
 
       if (environmentConfig) {
@@ -860,37 +888,39 @@ function CreateRunTime({
         }
         if (executionConfig) {
           const sharedVpcMatches =
-            /projects\/(?<project>[\w\-]+)\/regions\/(?<region>[\w\-]+)\/subnetworks\/(?<subnetwork>[\w\-]+)/.exec(
-              executionConfig.subnetworkUri
+            /projects\/(?<project>[^/]+)\/regions\/(?<region>[^/]+)\/subnetworks\/(?<subnetwork>[^/?#]+)/.exec(
+              executionConfig.subnetworkUri ?? ''
             );
           // Is this a shared VPC?
           if (sharedVpcMatches?.groups?.['subnetwork']) {
-            setSharedvpcSelected(sharedVpcMatches?.groups?.['subnetwork']);
+            if (sharedVpcMatches.groups['project']) {
+              setProjectInfo(sharedVpcMatches.groups['project']);
+            }
+            setSharedvpcSelected(sharedVpcMatches.groups['subnetwork']);
+            setManualSharedVpcSelected(executionConfig.subnetworkUri);
             setSelectedNetworkRadio('sharedVpc');
           } else {
-            setSubNetworkSelected(executionConfig.subnetworkUri);
+            setSubNetworkSelected(executionConfig.subnetworkUri ?? '');
             setSelectedNetworkRadio('projectNetwork');
           }
 
-          if (executionConfig.hasOwnProperty('idleTtl')) {
-            const idleTtlUnit = executionConfig.idleTtl.slice(-1);
+          if (executionConfig.idleTtl) {
+            const idleTtlStr = executionConfig.idleTtl.toString();
+            const idleTtlUnit = idleTtlStr.slice(-1);
 
             setTimeSelected(idleTtlUnit);
 
-            const idleTtlInSecondsWithoutUnit = executionConfig.idleTtl
-              .toString()
-              .slice(0, -1);
+            const idleTtlInSecondsWithoutUnit = idleTtlStr.slice(0, -1);
             setIdleTimeSelected(idleTtlInSecondsWithoutUnit);
           }
 
-          if (executionConfig.hasOwnProperty('ttl')) {
-            const ttlUnit = executionConfig.idleTtl.slice(-1); // Extracting the last character 's'
+          if (executionConfig.ttl) {
+            const ttlStr = executionConfig.ttl.toString();
+            const ttlUnit = ttlStr.slice(-1); // Extracting the last character 's'
 
             setAutoSelected(ttlUnit);
 
-            const ttlInSecondsWithoutUnit = executionConfig.ttl
-              .toString()
-              .slice(0, -1);
+            const ttlInSecondsWithoutUnit = ttlStr.slice(0, -1);
             setAutoTimeSelected(ttlInSecondsWithoutUnit);
           }
           setNetworkTagSelected(
@@ -950,7 +980,12 @@ function CreateRunTime({
       */
           setClusterSelected(dataprocCluster.split('/')[5]);
         }
-        listNetworksFromSubNetworkAPI(executionConfig.subnetworkUri);
+        if (
+          executionConfig?.subnetworkUri &&
+          !executionConfig.subnetworkUri.startsWith('projects/')
+        ) {
+          listNetworksFromSubNetworkAPI(executionConfig.subnetworkUri);
+        }
       }
     } else {
       displayUserInfo();
@@ -1120,31 +1155,41 @@ function CreateRunTime({
   };
   const handleProjectIdChange = (data: any, network: string | undefined) => {
     if(data && data !== ''){
+      if (data !== projectId) {
+        setServicesSelected('');
+      }
       setProjectId(data ?? '');
     }
   };
 
+  // Reloads the Metastore service list. The selected service is cleared in the
+  // project/network change handlers and not here, because this also runs when
+  // edit mode prefills the saved project and network.
   useEffect(() => {
     if(projectId !== '' && networkSelected !== ''){
       setServicesList([]);
-      setServicesSelected('');
       regionListAPI(projectId, networkSelected);
     }
   }, [projectId, networkSelected]);
 
-  const handleNetworkChange = async (data: DropdownProps | null) => {
+  const handleNetworkChange = async (data: string | null) => {
     if (data !== null) {
-      setNetworkSelected(data!.toString());
+      setNetworkSelected(data.toString());
+      setServicesSelected('');
       setIsloadingSubNetwork(true);
       setSubNetworkSelected('');
-      await handleProjectIdChange(projectId, data!.toString());
+      await handleProjectIdChange(projectId, data.toString());
     }
   };
 
   const handleNetworkSharedVpcRadioChange = () => {
+    const firstNetwork = networkList?.[0]?.toString() ?? '';
     setSelectedNetworkRadio('sharedVpc');
-    setSubNetworkSelected(subNetworkList[0]!.toString());
-    setNetworkSelected(networkList[0]!.toString());
+    setSubNetworkSelected(subNetworkList?.[0]?.toString() ?? '');
+    if (firstNetwork !== networkSelected) {
+      setServicesSelected('');
+    }
+    setNetworkSelected(firstNetwork);
   };
   const handleSubNetworkRadioChange = () => {
     setSelectedNetworkRadio('projectNetwork');
@@ -1244,11 +1289,15 @@ function CreateRunTime({
       versionBiglakeValidation ||
       !isValidStagingBucketUrl ||
       (selectedNetworkRadio === 'sharedVpc' &&
-        sharedSubNetworkList.length === 0) ||
-      (selectedNetworkRadio === 'sharedVpc' && sharedvpcSelected === '') ||
+        sharedVpcSelectionMode === 'select' &&
+        ((sharedSubNetworkList?.length ?? 0) === 0 ||
+          sharedvpcSelected === '')) ||
+      (selectedNetworkRadio === 'sharedVpc' &&
+        sharedVpcSelectionMode === 'manual' &&
+        !isValidSharedSubnetworkUri(manualSharedVpcSelected)) ||
       (selectedNetworkRadio === 'projectNetwork' &&
-        networkList.length !== 0 &&
-        subNetworkList.length === 0) ||
+        (networkList?.length ?? 0) !== 0 &&
+        (subNetworkList?.length ?? 0) === 0) ||
       (metastoreType === 'biglake' &&
         (dataWarehouseDir === '' ||
           !isValidDataWareHouseUrl ||
@@ -1523,9 +1572,17 @@ function CreateRunTime({
                 selectedNetworkRadio === 'projectNetwork' && {
                   subnetworkUri: subNetworkSelected
                 }),
-              ...(sharedvpcSelected &&
-                selectedNetworkRadio === 'sharedVpc' && {
-                  subnetworkUri: `projects/${projectInfo}/regions/${credentials.region_id}/subnetworks/${sharedvpcSelected}`
+              ...(selectedNetworkRadio === 'sharedVpc' &&
+                sharedVpcSelectionMode === 'manual' &&
+                manualSharedVpcSelected.trim() && {
+                  subnetworkUri: manualSharedVpcSelected.trim()
+                }),
+              ...(selectedNetworkRadio === 'sharedVpc' &&
+                sharedVpcSelectionMode === 'select' &&
+                sharedvpcSelected && {
+                  subnetworkUri: sharedvpcSelected.startsWith('projects/')
+                    ? sharedvpcSelected
+                    : `projects/${projectInfo}/regions/${credentials.region_id}/subnetworks/${sharedvpcSelected}`
                 }),
               ...(timeSelected === 'h' &&
                 idleTimeSelected && {
@@ -1692,6 +1749,29 @@ function CreateRunTime({
     }
 
     setManualKeySelected(inputValue);
+  };
+
+  const handleSharedVpcSelectRadio = () => {
+    setSharedVpcSelectionMode('select');
+    setManualSharedVpcValidation(true);
+  };
+
+  const handleSharedVpcManualRadio = () => {
+    setSharedVpcSelectionMode('manual');
+    setManualSharedVpcValidation(
+      manualSharedVpcSelected === '' ||
+        isValidSharedSubnetworkUri(manualSharedVpcSelected)
+    );
+  };
+
+  const handleManualSharedVpcSelected = (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const inputValue = event.target.value;
+    setManualSharedVpcValidation(
+      inputValue === '' || isValidSharedSubnetworkUri(inputValue)
+    );
+    setManualSharedVpcSelected(inputValue);
   };
 
   const handleKeyRingChange = (data: string | null) => {
@@ -2178,14 +2258,14 @@ function CreateRunTime({
                 <div className="create-runtime-sub-message-network">
                   Choose a shared VPC network from project that is different
                   from this cluster's project.{' '}
-                  <div
+                  <span
                     className="submit-job-learn-more"
                     onClick={() => {
                       window.open(`${SHARED_VPC}`, '_blank');
                     }}
                   >
                     Learn more
-                  </div>
+                  </span>
                 </div>
               </div>
               <div>
@@ -2194,7 +2274,7 @@ function CreateRunTime({
                     <>
                       <div className="select-text-overlay">
                         <Autocomplete
-                          options={networkList}
+                          options={networkList ?? []}
                           value={networkSelected}
                           onChange={(_event, val) => handleNetworkChange(val)}
                           renderInput={params => (
@@ -2208,7 +2288,7 @@ function CreateRunTime({
                       </div>
                       <div className="select-text-overlay subnetwork-style">
                         <Autocomplete
-                          options={subNetworkList}
+                          options={subNetworkList ?? []}
                           value={subNetworkSelected}
                           onChange={(_event, val) =>
                             handleSubNetworkChange(val)
@@ -2226,7 +2306,7 @@ function CreateRunTime({
                   </div>
                 )}
                 {selectedNetworkRadio === 'projectNetwork' &&
-                  networkList.length === 0 && (
+                  (networkList?.length ?? 0) === 0 && (
                     <div className="error-key-parent">
                       <iconError.react
                         tag="div"
@@ -2252,29 +2332,87 @@ function CreateRunTime({
                     </div>
                   )}
                 {selectedNetworkRadio === 'sharedVpc' && (
-                  <div className="select-text-overlay">
-                    <Autocomplete
-                      options={sharedSubNetworkList}
-                      value={sharedvpcSelected}
-                      onChange={(_event, val) => handleSharedSubNetwork(val)}
-                      renderInput={params => (
-                        <TextField {...params} label="Shared subnetwork" />
-                      )}
-                    />
+                  <div className="shared-vpc-options-container">
+                    <div className="shared-vpc-option-group">
+                      <div className="shared-vpc-option-row">
+                        <Radio
+                          size="small"
+                          className="shared-vpc-radio-style"
+                          value="selectSharedVpc"
+                          checked={sharedVpcSelectionMode === 'select'}
+                          onChange={handleSharedVpcSelectRadio}
+                        />
+                        <div className="shared-vpc-input-wrapper">
+                          <Autocomplete
+                            fullWidth
+                            disabled={sharedVpcSelectionMode === 'manual'}
+                            options={sharedSubNetworkList ?? []}
+                            value={sharedvpcSelected}
+                            onChange={(_event, val) =>
+                              handleSharedSubNetwork(val)
+                            }
+                            renderInput={params => (
+                              <TextField
+                                {...params}
+                                label="Shared subnetwork"
+                              />
+                            )}
+                          />
+                        </div>
+                      </div>
+                      {sharedVpcSelectionMode === 'select' &&
+                        (sharedSubNetworkList?.length ?? 0) === 0 && (
+                          <div className="shared-vpc-error-row">
+                            <iconError.react
+                              tag="div"
+                              className="logo-alignment-style"
+                            />
+                            <div className="error-key-missing">
+                              No shared subnetworks are available in this
+                              region.
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                    <div className="shared-vpc-option-group">
+                      <div className="shared-vpc-option-row">
+                        <Radio
+                          size="small"
+                          className="shared-vpc-radio-style"
+                          value="manualSharedVpc"
+                          checked={sharedVpcSelectionMode === 'manual'}
+                          onChange={handleSharedVpcManualRadio}
+                        />
+                        <div className="shared-vpc-input-wrapper">
+                          <Input
+                            className={
+                              sharedVpcSelectionMode === 'select'
+                                ? 'disable-text shared-vpc-manual-input'
+                                : 'shared-vpc-manual-input'
+                            }
+                            value={manualSharedVpcSelected}
+                            type="text"
+                            disabled={sharedVpcSelectionMode === 'select'}
+                            onChange={handleManualSharedVpcSelected}
+                            Label="Enter subnetwork URI manually"
+                          />
+                        </div>
+                      </div>
+                      {sharedVpcSelectionMode === 'manual' &&
+                        !manualSharedVpcValidation && (
+                          <div className="shared-vpc-error-row">
+                            <iconError.react
+                              tag="div"
+                              className="logo-alignment-style"
+                            />
+                            <div className="error-key-missing">
+                              {SHARED_SUBNETWORK_URI_MESSAGE}
+                            </div>
+                          </div>
+                        )}
+                    </div>
                   </div>
                 )}
-                {selectedNetworkRadio === 'sharedVpc' &&
-                  sharedSubNetworkList.length === 0 && (
-                    <div className="error-key-parent">
-                      <iconError.react
-                        tag="div"
-                        className="logo-alignment-style"
-                      />
-                      <div className="error-key-missing">
-                        No shared subnetworks are available in this region.
-                      </div>
-                    </div>
-                  )}
               </div>
 
               <div className="select-text-overlay">

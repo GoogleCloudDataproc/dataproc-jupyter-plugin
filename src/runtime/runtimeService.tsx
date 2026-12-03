@@ -52,8 +52,8 @@ interface IUserInfoResponse {
   };
 }
 interface IApiResponse {
-  name: string;
-  error: {
+  name?: string;
+  error?: {
     message: string;
     code: number;
   };
@@ -76,24 +76,24 @@ interface Region {
 }
 
 type IKeyRings = {
-  keyRings: Array<{
+  keyRings?: Array<{
     name: string;
   }>;
-  error: {
+  error?: {
     message: string;
     code: number;
   };
 };
 
 interface IKey {
-  primary: {
+  primary?: {
     state: string;
   };
   name: string;
 }
 interface IKeyListResponse {
-  cryptoKeys: IKey[];
-  error: {
+  cryptoKeys?: IKey[];
+  error?: {
     message: string;
     code: number;
   };
@@ -339,13 +339,18 @@ export class RuntimeService {
     }
   };
   static listSharedVPCService = async (
-    projectName: string,
+    projectName: string | undefined,
     setSharedSubNetworkList: (value: string[]) => void
   ) => {
+    if (!projectName) {
+      setSharedSubNetworkList([]);
+      return;
+    }
     try {
       const credentials = await authApi();
       const { REGION_URL } = await gcpServiceUrls;
       if (!credentials) {
+        setSharedSubNetworkList([]);
         return false;
       }
       const apiURL = `${REGION_URL}/${projectName}/aggregated/subnetworks/listUsable`;
@@ -356,20 +361,36 @@ export class RuntimeService {
           Authorization: API_HEADER_BEARER + credentials.access_token
         }
       });
-      const responseResult = await response.json();
+      const responseResult: {
+        items?: Array<{ subnetwork?: string }>;
+        error?: { message: string; code: number };
+      } = await response.json();
       /*
               Extracting subNetwork from items
               Example: "https://www.googleapis.com/compute/v1/projects/{projectName}/aggregated/subnetworks/listUsable",
             */
 
-      const transformedSharedvpcSubNetworkList: string[] = responseResult.items
-        ?.map((data: { subnetwork: string }) => {
+      if (responseResult?.error?.code) {
+        setSharedSubNetworkList([]);
+        Notification.emit(responseResult.error.message, 'error', {
+          autoClose: 5000
+        });
+        return;
+      }
+
+      const transformedSharedvpcSubNetworkList: string[] = (
+        responseResult?.items ?? []
+      )
+        .map((data: { subnetwork?: string }) => {
+          if (!data?.subnetwork) {
+            return undefined;
+          }
           // Extract region and subnet from the subnet URI.
           const matches =
-            /\/compute\/v1\/projects\/(?<project>[\w\-]+)\/regions\/(?<region>[\w\-]+)\/subnetworks\/(?<subnetwork>[\w\-]+)/.exec(
+            /\/compute\/v1\/projects\/(?<project>[^/]+)\/regions\/(?<region>[^/]+)\/subnetworks\/(?<subnetwork>[^/?#]+)/.exec(
               data.subnetwork
             )?.groups;
-          if (matches?.['region'] != credentials.region_id) {
+          if (matches?.['region'] !== credentials.region_id) {
             // If region doesn't match the current region, set it to undefined and let
             // it be filtered out below.
             return undefined;
@@ -377,15 +398,11 @@ export class RuntimeService {
           return matches?.['subnetwork'];
         })
         // Filter out empty values
-        .filter((subNetwork: string) => subNetwork);
+        .filter((subNetwork): subNetwork is string => Boolean(subNetwork));
 
       setSharedSubNetworkList(transformedSharedvpcSubNetworkList);
-      if (responseResult?.error?.code) {
-        Notification.emit(responseResult?.error?.message, 'error', {
-          autoClose: 5000
-        });
-      }
     } catch (err) {
+      setSharedSubNetworkList([]);
       console.error('Error displaying sharedVPC subNetwork', err);
       DataprocLoggingService.log(
         'Error displaying sharedVPC subNetwork',
@@ -407,45 +424,55 @@ export class RuntimeService {
     const credentials = await authApi();
     const { REGION_URL } = await gcpServiceUrls;
     if (credentials) {
-      let apiURL = `${REGION_URL}/${credentials.project_id}/getXpnHost`;
-      loggedFetch(apiURL, {
-        method: 'GET',
-        headers: {
-          'Content-Type': API_HEADER_CONTENT_TYPE,
-          Authorization: API_HEADER_BEARER + credentials.access_token
-        }
-      })
-        .then((response: Response) => {
-          response
-            .json()
-            .then((responseResult: IApiResponse) => {
-              setProjectInfo(responseResult.name);
-              this.listSharedVPCService(
-                responseResult.name,
-                setSharedSubNetworkList
-              );
-              if (responseResult?.error?.code) {
-                Notification.emit(responseResult?.error?.message, 'error', {
-                  autoClose: 5000
-                });
-              }
-            })
-            .catch((e: Error) => console.error(e));
-        })
-        .catch((err: Error) => {
-          DataprocLoggingService.log(
-            'Error displaying user info',
-            LOG_LEVEL.ERROR
-          );
-
-          Notification.emit(
-            `Failed to fetch user information : ${err}`,
-            'error',
-            {
-              autoClose: 5000
-            }
-          );
+      const apiURL = `${REGION_URL}/${credentials.project_id}/getXpnHost`;
+      try {
+        const response: Response = await loggedFetch(apiURL, {
+          method: 'GET',
+          headers: {
+            'Content-Type': API_HEADER_CONTENT_TYPE,
+            Authorization: API_HEADER_BEARER + credentials.access_token
+          }
         });
+        const responseText =
+          typeof response.text === 'function'
+            ? await response.text()
+            : JSON.stringify(await response.json());
+        if (!responseText || !responseText.trim()) {
+          setSharedSubNetworkList([]);
+          return;
+        }
+        const responseResult: IApiResponse = JSON.parse(responseText);
+        if (responseResult?.error?.code) {
+          setSharedSubNetworkList([]);
+          Notification.emit(responseResult.error.message, 'error', {
+            autoClose: 5000
+          });
+          return;
+        }
+        if (!responseResult?.name) {
+          setSharedSubNetworkList([]);
+          return;
+        }
+        setProjectInfo(responseResult.name);
+        await this.listSharedVPCService(
+          responseResult.name,
+          setSharedSubNetworkList
+        );
+      } catch (err) {
+        setSharedSubNetworkList([]);
+        DataprocLoggingService.log(
+          'Error fetching Shared VPC host project',
+          LOG_LEVEL.ERROR
+        );
+
+        Notification.emit(
+          `Failed to fetch Shared VPC host project : ${err}`,
+          'error',
+          {
+            autoClose: 5000
+          }
+        );
+      }
     }
   };
   static listNetworksFromSubNetworkAPIService = async (
@@ -563,6 +590,7 @@ export class RuntimeService {
     setIsloadingSubNetwork: (value: boolean) => void
   ) => {
     setIsloadingNetwork(true);
+    let hasNetworks = false;
     const { COMPUTE } = await gcpServiceUrls;
     try {
       const response = await authenticatedFetch({
@@ -571,35 +599,39 @@ export class RuntimeService {
         method: HTTP_METHOD.GET,
         regionIdentifier: 'global'
       });
-      const formattedResponse: { items: Network[];
-        error?: { message: string; code: number };} = await response.json();
-           /*
+      const formattedResponse: {
+        items?: Network[];
+        error?: { message: string; code: number };
+      } = await response.json();
+      /*
         Extracting network from items
         Example: "https://www.googleapis.com/compute/v1/projects/{projectName}/global/networks/",
       */
 
       if (formattedResponse?.error?.code) {
+        setNetworklist([]);
         Notification.emit(formattedResponse.error.message, 'error', {
           autoClose: 5000
         });
         return;
       }
-      if (formattedResponse.items) {
-        const transformedNetworkList = formattedResponse.items.map(
-          (data: Network) => {
-            return data.selfLink.split('/')[9];
-          }
-        );
+      if (formattedResponse?.items && formattedResponse.items.length > 0) {
+        const transformedNetworkList = formattedResponse.items
+          .map((data: Network) => {
+            return data?.selfLink?.split('/')[9] ?? '';
+          })
+          .filter(Boolean);
 
-      setNetworklist(transformedNetworkList);
-      if (selectedRuntimeClone === undefined) {
-        if (transformedNetworkList.length > 0) {
-          setNetworkSelected(transformedNetworkList[0]);
-        } else {
-          DataprocLoggingService.log(
-            'No networks found. Account may lack access to list networks',
-            LOG_LEVEL.ERROR
-          );
+        setNetworklist(transformedNetworkList);
+        if (selectedRuntimeClone === undefined) {
+          if (transformedNetworkList.length > 0) {
+            hasNetworks = true;
+            setNetworkSelected(transformedNetworkList[0]);
+          } else {
+            DataprocLoggingService.log(
+              'No networks found. Account may lack access to list networks',
+              LOG_LEVEL.ERROR
+            );
 
             Notification.emit(
               'No networks found. Account may lack access to list networks.',
@@ -611,6 +643,7 @@ export class RuntimeService {
           }
         }
       } else {
+        setNetworklist([]);
         DataprocLoggingService.log(
           'No networks found. Account may lack access to list networks',
           LOG_LEVEL.ERROR
@@ -624,13 +657,14 @@ export class RuntimeService {
         );
       }
     } catch (error) {
+      setNetworklist([]);
       DataprocLoggingService.log('Error listing Networks', LOG_LEVEL.ERROR);
       Notification.emit(`Error listing Networks : ${error}`, 'error', {
         autoClose: 5000
       });
     } finally {
       setIsloadingNetwork(false);
-      setIsloadingSubNetwork(true);
+      setIsloadingSubNetwork(hasNetworks);
     }
   };
 
@@ -941,32 +975,28 @@ export class RuntimeService {
           response
             .json()
             .then((responseResult: IKeyRings) => {
-              let transformedKeyList = [];
-              /*
-         Extracting network from items
-         Example: "https://www.googleapis.com/compute/v1/projects/{projectName}/global/networks/",
-      */
-
-              transformedKeyList = responseResult.keyRings.map(
-                (data: { name: string }) => {
-                  return data.name.split('/')[5];
-                }
-              );
-              setKeyRinglist(transformedKeyList);
               if (responseResult?.error?.code) {
-                Notification.emit(responseResult?.error?.message, 'error', {
+                setKeyRinglist([]);
+                Notification.emit(responseResult.error.message, 'error', {
                   autoClose: 5000
                 });
+                return;
               }
-            })
 
+              const transformedKeyList = (responseResult?.keyRings ?? [])
+                .map((data: { name?: string }) => data?.name?.split('/')[5] ?? '')
+                .filter(Boolean);
+              setKeyRinglist(transformedKeyList);
+            })
             .catch((e: Error) => {
-              console.log(e);
+              console.error(e);
+              setKeyRinglist([]);
             });
         })
         .catch((err: Error) => {
-          DataprocLoggingService.log('Error listing Networks', LOG_LEVEL.ERROR);
-          Notification.emit(`Error listing Networks : ${err}`, 'error', {
+          setKeyRinglist([]);
+          DataprocLoggingService.log('Error listing KeyRings', LOG_LEVEL.ERROR);
+          Notification.emit(`Error listing KeyRings : ${err}`, 'error', {
             autoClose: 5000
           });
         });
@@ -994,34 +1024,36 @@ export class RuntimeService {
           response
             .json()
             .then((responseResult: IKeyListResponse) => {
-              let transformedKeyList = [];
-              /*
-         Extracting network from items
-         Example: "https://www.googleapis.com/compute/v1/projects/{projectName}/global/networks/",
-      */
-
-              transformedKeyList = responseResult.cryptoKeys
-                .filter(
-                  (data: IKey) =>
-                    data.primary && data.primary.state === 'ENABLED'
-                )
-                .map((data: { name: string }) => data.name.split('/')[7]);
-              setKeylist(transformedKeyList);
-              setKeySelected(transformedKeyList[0]);
               if (responseResult?.error?.code) {
-                Notification.emit(responseResult?.error?.message, 'error', {
+                setKeylist([]);
+                setKeySelected('');
+                Notification.emit(responseResult.error.message, 'error', {
                   autoClose: 5000
                 });
+                return;
               }
-            })
 
+              const transformedKeyList = (responseResult?.cryptoKeys ?? [])
+                .filter(
+                  (data: IKey) =>
+                    data?.primary && data.primary.state === 'ENABLED'
+                )
+                .map((data: { name?: string }) => data?.name?.split('/')[7] ?? '')
+                .filter(Boolean);
+              setKeylist(transformedKeyList);
+              setKeySelected(transformedKeyList[0] ?? '');
+            })
             .catch((e: Error) => {
-              console.log(e);
+              console.error(e);
+              setKeylist([]);
+              setKeySelected('');
             });
         })
         .catch((err: Error) => {
-          DataprocLoggingService.log('Error listing Networks', LOG_LEVEL.ERROR);
-          Notification.emit(`Error listing Networks : ${err}`, 'error', {
+          setKeylist([]);
+          setKeySelected('');
+          DataprocLoggingService.log('Error listing Keys', LOG_LEVEL.ERROR);
+          Notification.emit(`Error listing Keys : ${err}`, 'error', {
             autoClose: 5000
           });
         });
