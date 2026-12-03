@@ -24,12 +24,13 @@ import { Signal } from '@lumino/signaling';
 import { Table } from './tableInfo';
 
 const createMockThemeManager = () => {
-  const themeChanged = new Signal<IThemeManager, any>({} as IThemeManager);
-  return {
+  const manager = {
     theme: 'JupyterLab Light',
-    isLight: jest.fn(() => true),
-    themeChanged
-  } as unknown as IThemeManager;
+    isLight: jest.fn(() => true)
+  } as any;
+  const themeChanged = new Signal<IThemeManager, any>(manager);
+  manager.themeChanged = themeChanged;
+  return manager as IThemeManager;
 };
 
 describe('Table Widget', () => {
@@ -63,7 +64,7 @@ describe('Table Widget', () => {
   });
 
   it('renders Details tab by default with table metadata rows', () => {
-    activeWidget = new Table(
+    const widget = new Table(
       'orders',
       'dpms-instance-1',
       'sales_db',
@@ -71,10 +72,11 @@ describe('Table Widget', () => {
       { orders: 'Customer orders table' },
       createMockThemeManager()
     );
-    activeWidget.title.label = 'orders';
+    activeWidget = widget;
+    widget.title.label = 'orders';
 
     act(() => {
-      root.render((activeWidget as any).render());
+      root.render((widget as any).render());
     });
 
     expect(container.querySelector('.title-overlay')?.textContent).toBe(
@@ -105,7 +107,7 @@ describe('Table Widget', () => {
   });
 
   it('switches between Details and Schema tabs and renders SchemaInfo', () => {
-    activeWidget = new Table(
+    const widget = new Table(
       'orders',
       'dpms-instance-1',
       'sales_db',
@@ -113,10 +115,11 @@ describe('Table Widget', () => {
       { orders: 'Customer orders table' },
       createMockThemeManager()
     );
-    activeWidget.title.label = 'orders';
+    activeWidget = widget;
+    widget.title.label = 'orders';
 
     act(() => {
-      root.render((activeWidget as any).render());
+      root.render((widget as any).render());
     });
 
     const tabs = Array.from(
@@ -155,7 +158,7 @@ describe('Table Widget', () => {
   });
 
   it('renders empty description cell when table title is missing from tableDescription', () => {
-    activeWidget = new Table(
+    const widget = new Table(
       'events',
       'dpms-2',
       'logs_db',
@@ -163,10 +166,11 @@ describe('Table Widget', () => {
       {},
       createMockThemeManager()
     );
-    activeWidget.title.label = 'events';
+    activeWidget = widget;
+    widget.title.label = 'events';
 
     act(() => {
-      root.render((activeWidget as any).render());
+      root.render((widget as any).render());
     });
 
     const rows = Array.from(container.querySelectorAll('table.db-table tr'));

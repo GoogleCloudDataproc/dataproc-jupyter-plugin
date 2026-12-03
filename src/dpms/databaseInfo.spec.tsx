@@ -24,13 +24,13 @@ import { Signal } from '@lumino/signaling';
 import { Database } from './databaseInfo';
 
 const createMockThemeManager = (isLight = true) => {
-  const themeChanged = new Signal<IThemeManager, any>({} as IThemeManager);
   const manager = {
     theme: isLight ? 'JupyterLab Light' : 'JupyterLab Dark',
-    isLight: jest.fn(() => isLight),
-    themeChanged
-  } as unknown as IThemeManager;
-  return { manager, themeChanged };
+    isLight: jest.fn(() => isLight)
+  } as any;
+  const themeChanged = new Signal<IThemeManager, any>(manager);
+  manager.themeChanged = themeChanged;
+  return { manager: manager as IThemeManager, themeChanged };
 };
 
 describe('Database Widget', () => {
@@ -56,17 +56,18 @@ describe('Database Widget', () => {
 
   it('sets widget title and renders database info table rows', () => {
     const { manager } = createMockThemeManager(true);
-    activeWidget = new Database(
+    const widget = new Database(
       'analytics_db',
       'my-dpms-instance',
       { analytics_db: 'Analytics database description' },
       manager
     );
+    activeWidget = widget;
 
-    expect(activeWidget.title.label).toBe('analytics_db');
+    expect(widget.title.label).toBe('analytics_db');
 
     act(() => {
-      root.render((activeWidget as any).render());
+      root.render((widget as any).render());
     });
 
     expect(container.querySelector('.title-overlay')?.textContent).toBe(
@@ -90,15 +91,16 @@ describe('Database Widget', () => {
 
   it('renders empty description cell when database title is absent from details map', () => {
     const { manager } = createMockThemeManager(false);
-    activeWidget = new Database(
+    const widget = new Database(
       'missing_db',
       'dpms-2',
       { other_db: 'Other' },
       manager
     );
+    activeWidget = widget;
 
     act(() => {
-      root.render((activeWidget as any).render());
+      root.render((widget as any).render());
     });
 
     const rows = Array.from(container.querySelectorAll('tbody tr.tr-row')).map(
@@ -114,24 +116,25 @@ describe('Database Widget', () => {
 
   it('updates on theme change and disconnects theme listener on dispose', () => {
     let light = true;
-    const themeChanged = new Signal<IThemeManager, any>({} as IThemeManager);
     const manager = {
       theme: 'JupyterLab Light',
-      isLight: jest.fn(() => light),
-      themeChanged
-    } as unknown as IThemeManager;
+      isLight: jest.fn(() => light)
+    } as any;
+    const themeChanged = new Signal<IThemeManager, any>(manager);
+    manager.themeChanged = themeChanged;
 
-    activeWidget = new Database('db1', 'dpms-1', { db1: 'desc' }, manager);
-    const updateSpy = jest.spyOn(activeWidget, 'update');
+    const widget = new Database('db1', 'dpms-1', { db1: 'desc' }, manager);
+    activeWidget = widget;
+    const updateSpy = jest.spyOn(widget, 'update');
 
-    expect(activeWidget.isLight).toBe(true);
+    expect(widget.isLight).toBe(true);
     light = false;
     themeChanged.emit({ name: 'JupyterLab Dark' });
 
-    expect(activeWidget.isLight).toBe(false);
+    expect(widget.isLight).toBe(false);
     expect(updateSpy).toHaveBeenCalledTimes(1);
 
-    activeWidget.dispose();
+    widget.dispose();
     light = true;
     themeChanged.emit({ name: 'JupyterLab Light' });
     expect(updateSpy).toHaveBeenCalledTimes(1);
