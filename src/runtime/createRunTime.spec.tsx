@@ -267,4 +267,126 @@ describe('CreateRunTime (Legacy Runtime Template UI)', () => {
     });
     expect(getSaveButton()?.className).toContain('submit-button-style');
   });
+
+  it('edits a runtime template without runtimeConfig.properties or labels without crashing and keeps placeholder defaults empty', async () => {
+    jest
+      .spyOn(RuntimeService, 'listKeyRingsAPIService')
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(RuntimeService, 'listNetworksFromSubNetworkAPIService')
+      .mockResolvedValue(undefined);
+
+    const templateWithoutProperties = {
+      name: 'projects/sc-20056-data-engine-dev/locations/europe-west1/sessionTemplates/runtime-no-props',
+      description: 'Template saved with default placeholders',
+      creator: 'user@example.com',
+      createTime: '2026-12-01T00:00:00Z',
+      jupyterSession: { displayName: 'Default Template' },
+      runtimeConfig: { version: '2.3' },
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri: 'default',
+          ttl: '3600s'
+        }
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        <CreateRunTime
+          {...mockProps}
+          selectedRuntimeClone={templateWithoutProperties}
+        />
+      );
+    });
+
+    // Form stays mounted and displays template details
+    expect(container.textContent).toContain('Serverless Runtime Template');
+
+    // Expand Resource Allocation section and verify values stay empty with placeholders (not hardcoded defaults)
+    const resourceAllocHeader = Array.from(
+      container.querySelectorAll('.spark-properties-sub-header-parent')
+    ).find(el => el.textContent?.includes('Resource Allocation'));
+    const expandToggle = resourceAllocHeader?.querySelector(
+      ':scope > .expand-icon'
+    ) as HTMLElement | null;
+    expect(expandToggle).not.toBeNull();
+
+    await act(async () => {
+      expandToggle!.click();
+    });
+
+    const driverCoresValueInput = Array.from(
+      container.querySelectorAll('input')
+    ).find(input => input.getAttribute('placeholder') === '4') as
+      | HTMLInputElement
+      | undefined;
+    expect(driverCoresValueInput).toBeDefined();
+    expect(driverCoresValueInput?.value).toBe('');
+  });
+
+  it('loads saved runtimeConfig.properties in edit mode even when template has no labels', async () => {
+    jest
+      .spyOn(RuntimeService, 'listKeyRingsAPIService')
+      .mockResolvedValue(undefined);
+    jest
+      .spyOn(RuntimeService, 'listNetworksFromSubNetworkAPIService')
+      .mockResolvedValue(undefined);
+
+    const templateWithoutLabels = {
+      name: 'projects/sc-20056-data-engine-dev/locations/europe-west1/sessionTemplates/runtime-no-labels',
+      description: 'Template created without labels',
+      creator: 'user@example.com',
+      createTime: '2026-12-01T00:00:00Z',
+      jupyterSession: { displayName: 'No Labels Template' },
+      runtimeConfig: {
+        version: '2.3',
+        properties: {
+          'spark.driver.cores': '8',
+          'spark.custom.prop': 'custom-value'
+        }
+      },
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri: 'default'
+        }
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        <CreateRunTime
+          {...mockProps}
+          selectedRuntimeClone={templateWithoutLabels}
+        />
+      );
+    });
+
+    // Expand Resource Allocation and verify saved spark.driver.cores = '8' loaded
+    const resourceAllocHeader = Array.from(
+      container.querySelectorAll('.spark-properties-sub-header-parent')
+    ).find(el => el.textContent?.includes('Resource Allocation'));
+    const expandToggle = resourceAllocHeader?.querySelector(
+      ':scope > .expand-icon'
+    ) as HTMLElement | null;
+    expect(expandToggle).not.toBeNull();
+
+    await act(async () => {
+      expandToggle!.click();
+    });
+
+    const driverCoresValueInput = Array.from(
+      container.querySelectorAll('input')
+    ).find(input => input.getAttribute('placeholder') === '4') as
+      | HTMLInputElement
+      | undefined;
+    expect(driverCoresValueInput?.value).toBe('8');
+
+    // Verify custom "Others" property was loaded too
+    const inputValues = Array.from(container.querySelectorAll('input')).map(
+      el => el.value
+    );
+    expect(inputValues).toContain('spark.custom.prop');
+    expect(inputValues).toContain('custom-value');
+  });
 });

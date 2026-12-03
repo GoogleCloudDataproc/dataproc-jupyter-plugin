@@ -147,15 +147,17 @@ function CreateRunTime({
   const [networkTagSelected, setNetworkTagSelected] = useState([
     ...networkUris
   ]);
-  const [resourceAllocationDetail, setResourceAllocationDetail] = useState(
-    () => selectedRuntimeClone ? RESOURCE_ALLOCATION_DEFAULT : initializeKeysOnly(RESOURCE_ALLOCATION_DEFAULT)
+  const [resourceAllocationDetail, setResourceAllocationDetail] = useState(() =>
+    initializeKeysOnly(RESOURCE_ALLOCATION_DEFAULT)
   );
   const [resourceAllocationDetailUpdated, setResourceAllocationDetailUpdated] =
-    useState(() => selectedRuntimeClone ? RESOURCE_ALLOCATION_DEFAULT : initializeKeysOnly(RESOURCE_ALLOCATION_DEFAULT));
-  const [autoScalingDetail, setAutoScalingDetail] =
-    useState(() => selectedRuntimeClone ? AUTO_SCALING_DEFAULT : initializeKeysOnly(AUTO_SCALING_DEFAULT));
-  const [autoScalingDetailUpdated, setAutoScalingDetailUpdated] =
-    useState(() => selectedRuntimeClone ? AUTO_SCALING_DEFAULT : initializeKeysOnly(AUTO_SCALING_DEFAULT));
+    useState(() => initializeKeysOnly(RESOURCE_ALLOCATION_DEFAULT));
+  const [autoScalingDetail, setAutoScalingDetail] = useState(() =>
+    initializeKeysOnly(AUTO_SCALING_DEFAULT)
+  );
+  const [autoScalingDetailUpdated, setAutoScalingDetailUpdated] = useState(() =>
+    initializeKeysOnly(AUTO_SCALING_DEFAULT)
+  );
   const [gpuDetail, setGpuDetail] = useState(['']);
   const [gpuDetailUpdated, setGpuDetailUpdated] = useState(['']);
   const [expandResourceAllocation, setExpandResourceAllocation] =
@@ -235,11 +237,11 @@ function CreateRunTime({
   const [metastoreType, setMetastoreType] = useState('none');
   const [dataWarehouseDir, setDataWarehouseDir] = useState('');
   const [catalogName, setCatalogName] = useState('biglake');
-  const [metastoreDetail, setMetastoreDetail] = useState(
-    () => selectedRuntimeClone ? META_STORE_DEFAULT : initializeKeysOnly(META_STORE_DEFAULT)
+  const [metastoreDetail, setMetastoreDetail] = useState(() =>
+    initializeKeysOnly(META_STORE_DEFAULT)
   );
-  const [metastoreDetailUpdated, setMetastoreDetailUpdated] = useState(
-    () => selectedRuntimeClone ? META_STORE_DEFAULT : initializeKeysOnly(META_STORE_DEFAULT)
+  const [metastoreDetailUpdated, setMetastoreDetailUpdated] = useState(() =>
+    initializeKeysOnly(META_STORE_DEFAULT)
   );
   const gcsUrlRegex = /^gs:\/\/([a-z0-9][a-z0-9_.-]{1,61}[a-z0-9])(\/.*[^\/])?$/;
   const bucketNameRegex = /^(?:gs:\/\/)?([a-z0-9][a-z0-9_.-]{1,61}[a-z0-9])$/;
@@ -560,7 +562,7 @@ function CreateRunTime({
     if (
       !gpuDetailChangeDone &&
       (!selectedRuntimeClone ||
-        selectedRuntimeClone.runtimeConfig.properties?.[
+        selectedRuntimeClone.runtimeConfig?.properties?.[
           'spark.dataproc.executor.resource.accelerator.type'
         ] === 'l4' ||
         gpuDetailUpdated.includes(
@@ -709,7 +711,7 @@ function CreateRunTime({
       const displayName = jupyterSession?.displayName
         ? jupyterSession.displayName
         : '';
-      const runTimeID = name.split('/')[5] ? name.split('/')[5] : '';
+      const runTimeID = name?.split('/')?.[5] ?? '';
       const descriptionDetail = description ? description : '';
       const versionDetail = runtimeConfig?.version
         ? runtimeConfig.version
@@ -741,7 +743,10 @@ function CreateRunTime({
 
       let runtimeKeys: string[] = [];
       if (Object.keys(selectedRuntimeClone).length !== 0) {
-        if (selectedRuntimeClone.hasOwnProperty('labels')) {
+        if (
+          selectedRuntimeClone.hasOwnProperty('labels') &&
+          selectedRuntimeClone.labels
+        ) {
           const updatedLabelDetail = Object.entries(
             selectedRuntimeClone.labels
           ).map(([k, v]) => `${k}:${v}`);
@@ -749,119 +754,124 @@ function CreateRunTime({
           // This logic only sets the draft 'labelDetailUpdated' state.
           // A separate useEffect hook will synchronize the display 'labelDetail' state to avoid a race condition.
           setLabelDetailUpdated(updatedLabelDetail);
-          for (const key in selectedRuntimeClone) {
-            runtimeKeys.push(key);
-          }
-
-          if (selectedRuntimeClone.runtimeConfig.hasOwnProperty('properties')) {
-            const incomingProperties = selectedRuntimeClone.runtimeConfig.properties;
-
-            const incomingGpuType = incomingProperties['spark.dataproc.executor.resource.accelerator.type'];
-            const isL4Gpu = incomingGpuType === 'l4';
-
-            const isGpuActiveOnLoad = Object.keys(incomingProperties).some(k => 
-              GPU_DEFAULT.some(i => i.split(':')[0] === k)
-            );
-
-            const resourceAllocationDetailList = RESOURCE_ALLOCATION_DEFAULT.map(item => {
-              const key = item.split(':')[0];
-              const incomingVal = incomingProperties[key];
-
-              if (isGpuActiveOnLoad) {
-                if (key === 'spark.executor.memoryOverhead') {
-                  return null;
-                }
-                if (isL4Gpu && key === 'spark.dataproc.executor.disk.size') {
-                  return null;
-                }
-              }
-
-              return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
-            }).filter((item): item is string => item !== null);
-
-            const autoScalingDetailList = AUTO_SCALING_DEFAULT.map(item => {
-              const key = item.split(':')[0];
-              const incomingVal = incomingProperties[key];
-              return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
-            });
-
-            const gpuDetailList = GPU_DEFAULT.map(item => {
-              const key = item.split(':')[0];
-              const incomingVal = incomingProperties[key];
-              return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
-            });
-
-            let metaStoreDetailList: string[] = [];
-            Object.entries(incomingProperties).forEach(([k, v]) => {
-              if (k.startsWith('spark.sql.catalog.')) {
-                metaStoreDetailList.push(`${k}:${v}`);
-              }
-            });
-
-            let otherDetailList: string[] = [];
-            Object.entries(incomingProperties).forEach(([k, v]) => {
-              const configurationExists = 
-                RESOURCE_ALLOCATION_DEFAULT.some(i => i.split(':')[0] === k) ||
-                AUTO_SCALING_DEFAULT.some(i => i.split(':')[0] === k) ||
-                GPU_DEFAULT.some(i => i.split(':')[0] === k) ||
-                k.startsWith('spark.sql.catalog.') ||
-                k.startsWith(DATAPROC_LIGHTNING_ENGINE_PROPERTY);
-
-              if (!configurationExists) {
-                otherDetailList.push(`${k}:${v}`);
-              }
-            });
-
-            const lightningVal = incomingProperties[DATAPROC_LIGHTNING_ENGINE_PROPERTY];
-            setLightningEngineEnabled(lightningVal === 'lightningEngine');
-
-            setResourceAllocationDetail(resourceAllocationDetailList);
-            setResourceAllocationDetailUpdated(resourceAllocationDetailList);
-            setAutoScalingDetail(autoScalingDetailList);
-            setAutoScalingDetailUpdated(autoScalingDetailList);
-            setMetastoreDetail(metaStoreDetailList);
-            setMetastoreDetailUpdated(metaStoreDetailList);
-            setPropertyDetail(otherDetailList);
-            setPropertyDetailUpdated(otherDetailList);
-
-            if (metaStoreDetailList.length > 0) {
-              setMetastoreType('biglake');
-              const warehouseProperty = metaStoreDetailList.find(prop =>
-                prop.substring(0, prop.indexOf(':')).endsWith('.warehouse')
-              );
-
-              if (warehouseProperty) {
-                const firstColonIndex = warehouseProperty.indexOf(':');
-                const warehouseUrl = warehouseProperty.substring(firstColonIndex + 1);
-                const warehouseKey = warehouseProperty.substring(0, firstColonIndex);
-                setDataWarehouseDir(warehouseUrl);
-                setIsValidDataWareHouseUrl(gcsUrlRegex.test(warehouseUrl));
-                const keyParts = warehouseKey.split('.');
-                if (keyParts.length > 3) {
-                  setCatalogName(keyParts[3]);
-                }
-              }
-              setExpandMetastore(false);
-            } else {
-              setMetastoreType('none');
-            }
-
-            const identityGpuPresent = Object.keys(incomingProperties).some(k => 
-              GPU_DEFAULT.some(i => i.split(':')[0] === k)
-            );
-            if (identityGpuPresent) {
-              setGpuChecked(true);
-              setExpandGpu(true);
-              setGpuDetail(gpuDetailList);
-              setGpuDetailUpdated(gpuDetailList);
-            } else {
-              setGpuChecked(false);
-              setGpuDetail(GPU_DEFAULT.map(item => `${item.split(':')[0]}:`));
-              setGpuDetailUpdated(GPU_DEFAULT.map(item => `${item.split(':')[0]}:`));
-            }
-            setGpuDetailChangeDone(true);
-          }
         }
+        for (const key in selectedRuntimeClone) {
+          runtimeKeys.push(key);
+        }
+
+        const incomingProperties =
+          selectedRuntimeClone.runtimeConfig?.properties ?? {};
+
+        const incomingGpuType =
+          incomingProperties['spark.dataproc.executor.resource.accelerator.type'];
+        const isL4Gpu = incomingGpuType === 'l4';
+
+        const isGpuActiveOnLoad = Object.keys(incomingProperties).some(k =>
+          GPU_DEFAULT.some(i => i.split(':')[0] === k)
+        );
+
+        const resourceAllocationDetailList = RESOURCE_ALLOCATION_DEFAULT.map(
+          item => {
+            const key = item.split(':')[0];
+            const incomingVal = incomingProperties[key];
+
+            if (isGpuActiveOnLoad) {
+              if (key === 'spark.executor.memoryOverhead') {
+                return null;
+              }
+              if (isL4Gpu && key === 'spark.dataproc.executor.disk.size') {
+                return null;
+              }
+            }
+
+            return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
+          }
+        ).filter((item): item is string => item !== null);
+
+        const autoScalingDetailList = AUTO_SCALING_DEFAULT.map(item => {
+          const key = item.split(':')[0];
+          const incomingVal = incomingProperties[key];
+          return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
+        });
+
+        const gpuDetailList = GPU_DEFAULT.map(item => {
+          const key = item.split(':')[0];
+          const incomingVal = incomingProperties[key];
+          return incomingVal !== undefined ? `${key}:${incomingVal}` : `${key}:`;
+        });
+
+        let metaStoreDetailList: string[] = [];
+        Object.entries(incomingProperties).forEach(([k, v]) => {
+          if (k.startsWith('spark.sql.catalog.')) {
+            metaStoreDetailList.push(`${k}:${v}`);
+          }
+        });
+
+        let otherDetailList: string[] = [];
+        Object.entries(incomingProperties).forEach(([k, v]) => {
+          const configurationExists =
+            RESOURCE_ALLOCATION_DEFAULT.some(i => i.split(':')[0] === k) ||
+            AUTO_SCALING_DEFAULT.some(i => i.split(':')[0] === k) ||
+            GPU_DEFAULT.some(i => i.split(':')[0] === k) ||
+            k.startsWith('spark.sql.catalog.') ||
+            k.startsWith(DATAPROC_LIGHTNING_ENGINE_PROPERTY);
+
+          if (!configurationExists) {
+            otherDetailList.push(`${k}:${v}`);
+          }
+        });
+
+        const lightningVal =
+          incomingProperties[DATAPROC_LIGHTNING_ENGINE_PROPERTY];
+        setLightningEngineEnabled(lightningVal === 'lightningEngine');
+
+        setResourceAllocationDetail(resourceAllocationDetailList);
+        setResourceAllocationDetailUpdated(resourceAllocationDetailList);
+        setAutoScalingDetail(autoScalingDetailList);
+        setAutoScalingDetailUpdated(autoScalingDetailList);
+        setMetastoreDetail(metaStoreDetailList);
+        setMetastoreDetailUpdated(metaStoreDetailList);
+        setPropertyDetail(otherDetailList);
+        setPropertyDetailUpdated(otherDetailList);
+
+        if (metaStoreDetailList.length > 0) {
+          setMetastoreType('biglake');
+          const warehouseProperty = metaStoreDetailList.find(prop =>
+            prop.substring(0, prop.indexOf(':')).endsWith('.warehouse')
+          );
+
+          if (warehouseProperty) {
+            const firstColonIndex = warehouseProperty.indexOf(':');
+            const warehouseUrl = warehouseProperty.substring(
+              firstColonIndex + 1
+            );
+            const warehouseKey = warehouseProperty.substring(0, firstColonIndex);
+            setDataWarehouseDir(warehouseUrl);
+            setIsValidDataWareHouseUrl(gcsUrlRegex.test(warehouseUrl));
+            const keyParts = warehouseKey.split('.');
+            if (keyParts.length > 3) {
+              setCatalogName(keyParts[3]);
+            }
+          }
+          setExpandMetastore(false);
+        } else {
+          setMetastoreType('none');
+        }
+
+        const identityGpuPresent = Object.keys(incomingProperties).some(k =>
+          GPU_DEFAULT.some(i => i.split(':')[0] === k)
+        );
+        if (identityGpuPresent) {
+          setGpuChecked(true);
+          setExpandGpu(true);
+          setGpuDetail(gpuDetailList);
+          setGpuDetailUpdated(gpuDetailList);
+        } else {
+          setGpuChecked(false);
+          setGpuDetail(GPU_DEFAULT.map(item => `${item.split(':')[0]}:`));
+          setGpuDetailUpdated(GPU_DEFAULT.map(item => `${item.split(':')[0]}:`));
+        }
+        setGpuDetailChangeDone(true);
       }
 
       if (environmentConfig) {
@@ -897,25 +907,23 @@ function CreateRunTime({
             setSelectedNetworkRadio('projectNetwork');
           }
 
-          if (executionConfig.hasOwnProperty('idleTtl')) {
-            const idleTtlUnit = executionConfig.idleTtl.slice(-1);
+          if (executionConfig.hasOwnProperty('idleTtl') && executionConfig.idleTtl) {
+            const idleTtlStr = executionConfig.idleTtl.toString();
+            const idleTtlUnit = idleTtlStr.slice(-1);
 
             setTimeSelected(idleTtlUnit);
 
-            const idleTtlInSecondsWithoutUnit = executionConfig.idleTtl
-              .toString()
-              .slice(0, -1);
+            const idleTtlInSecondsWithoutUnit = idleTtlStr.slice(0, -1);
             setIdleTimeSelected(idleTtlInSecondsWithoutUnit);
           }
 
-          if (executionConfig.hasOwnProperty('ttl')) {
-            const ttlUnit = executionConfig.idleTtl.slice(-1); // Extracting the last character 's'
+          if (executionConfig.hasOwnProperty('ttl') && executionConfig.ttl) {
+            const ttlStr = executionConfig.ttl.toString();
+            const ttlUnit = ttlStr.slice(-1); // Extracting the last character 's'
 
             setAutoSelected(ttlUnit);
 
-            const ttlInSecondsWithoutUnit = executionConfig.ttl
-              .toString()
-              .slice(0, -1);
+            const ttlInSecondsWithoutUnit = ttlStr.slice(0, -1);
             setAutoTimeSelected(ttlInSecondsWithoutUnit);
           }
           setNetworkTagSelected(
