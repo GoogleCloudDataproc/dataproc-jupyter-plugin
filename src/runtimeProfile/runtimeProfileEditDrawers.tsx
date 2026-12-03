@@ -2953,6 +2953,15 @@ export const NetworkSecurityEditDrawer: React.FC<
                 <div
                   className="edit-drawer-radio-option"
                   onClick={() => setSharedSubnetworkSelectionMode('select')}
+                  role="radio"
+                  aria-checked={sharedSubnetworkSelectionMode === 'select'}
+                  tabIndex={0}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSharedSubnetworkSelectionMode('select');
+                    }
+                  }}
                 >
                   <Radio
                     id="edit-shared-subnetwork-mode-select"
@@ -3048,6 +3057,15 @@ export const NetworkSecurityEditDrawer: React.FC<
                 <div
                   className="edit-drawer-radio-option"
                   onClick={() => setSharedSubnetworkSelectionMode('manual')}
+                  role="radio"
+                  aria-checked={sharedSubnetworkSelectionMode === 'manual'}
+                  tabIndex={0}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSharedSubnetworkSelectionMode('manual');
+                    }
+                  }}
                 >
                   <Radio
                     id="edit-shared-subnetwork-mode-manual"
