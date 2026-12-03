@@ -352,12 +352,12 @@ export class DpmsService {
         .catch((err: Error) => {
           setIsLoading(false);
           DataprocLoggingService.log(
-            'Error listing session details',
+            'Error listing clusters details',
             LOG_LEVEL.ERROR
           );
 
           Notification.emit(
-            `Failed to fetch session details : ${err}`,
+            `Failed to fetch cluster details : ${err}`,
             'error',
             {
               autoClose: 5000
@@ -419,12 +419,12 @@ export class DpmsService {
         .catch((err: Error) => {
           setIsLoading(false);
           DataprocLoggingService.log(
-            'Error listing clusters details',
+            'Error listing session details',
             LOG_LEVEL.ERROR
           );
 
           Notification.emit(
-            `Failed to fetch cluster details : ${err}`,
+            `Failed to fetch session details : ${err}`,
             'error',
             {
               autoClose: 5000
