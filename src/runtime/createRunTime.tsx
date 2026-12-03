@@ -2261,14 +2261,14 @@ function CreateRunTime({
                 <div className="create-runtime-sub-message-network">
                   Choose a shared VPC network from project that is different
                   from this cluster's project.{' '}
-                  <div
+                  <span
                     className="submit-job-learn-more"
                     onClick={() => {
                       window.open(`${SHARED_VPC}`, '_blank');
                     }}
                   >
                     Learn more
-                  </div>
+                  </span>
                 </div>
               </div>
               <div>
@@ -2335,54 +2335,63 @@ function CreateRunTime({
                     </div>
                   )}
                 {selectedNetworkRadio === 'sharedVpc' && (
-                  <>
-                    <div className="create-batch-encrypt">
-                      <Radio
-                        size="small"
-                        className="select-batch-encrypt-radio-style"
-                        value="selectSharedVpc"
-                        checked={sharedVpcSelectionMode === 'select'}
-                        onChange={handleSharedVpcSelectRadio}
-                      />
-                      <div className="select-text-overlay">
-                        <Autocomplete
-                          disabled={sharedVpcSelectionMode === 'manual'}
-                          options={sharedSubNetworkList ?? []}
-                          value={sharedvpcSelected}
-                          onChange={(_event, val) => handleSharedSubNetwork(val)}
-                          renderInput={params => (
-                            <TextField {...params} label="Shared subnetwork" />
-                          )}
-                        />
-                      </div>
-                    </div>
-                    {sharedVpcSelectionMode === 'select' &&
-                      (sharedSubNetworkList?.length ?? 0) === 0 && (
-                        <div className="error-key-parent">
-                          <iconError.react
-                            tag="div"
-                            className="logo-alignment-style"
-                          />
-                          <div className="error-key-missing">
-                            No shared subnetworks are available in this region.
-                          </div>
-                        </div>
-                      )}
-                    <div className="manual-input">
-                      <div className="encrypt">
+                  <div className="shared-vpc-options-container">
+                    <div className="shared-vpc-option-group">
+                      <div className="shared-vpc-option-row">
                         <Radio
                           size="small"
-                          className="select-batch-encrypt-radio-style"
+                          className="shared-vpc-radio-style"
+                          value="selectSharedVpc"
+                          checked={sharedVpcSelectionMode === 'select'}
+                          onChange={handleSharedVpcSelectRadio}
+                        />
+                        <div className="shared-vpc-input-wrapper">
+                          <Autocomplete
+                            fullWidth
+                            disabled={sharedVpcSelectionMode === 'manual'}
+                            options={sharedSubNetworkList ?? []}
+                            value={sharedvpcSelected}
+                            onChange={(_event, val) =>
+                              handleSharedSubNetwork(val)
+                            }
+                            renderInput={params => (
+                              <TextField
+                                {...params}
+                                label="Shared subnetwork"
+                              />
+                            )}
+                          />
+                        </div>
+                      </div>
+                      {sharedVpcSelectionMode === 'select' &&
+                        (sharedSubNetworkList?.length ?? 0) === 0 && (
+                          <div className="shared-vpc-error-row">
+                            <iconError.react
+                              tag="div"
+                              className="logo-alignment-style"
+                            />
+                            <div className="error-key-missing">
+                              No shared subnetworks are available in this
+                              region.
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                    <div className="shared-vpc-option-group">
+                      <div className="shared-vpc-option-row">
+                        <Radio
+                          size="small"
+                          className="shared-vpc-radio-style"
                           value="manualSharedVpc"
                           checked={sharedVpcSelectionMode === 'manual'}
                           onChange={handleSharedVpcManualRadio}
                         />
-                        <div className="select-text-overlay">
+                        <div className="shared-vpc-input-wrapper">
                           <Input
                             className={
                               sharedVpcSelectionMode === 'select'
-                                ? 'disable-text create-batch-key manual-key'
-                                : 'create-batch-style manual-key'
+                                ? 'disable-text shared-vpc-manual-input'
+                                : 'shared-vpc-manual-input'
                             }
                             value={manualSharedVpcSelected}
                             type="text"
@@ -2394,7 +2403,7 @@ function CreateRunTime({
                       </div>
                       {sharedVpcSelectionMode === 'manual' &&
                         !manualSharedVpcValidation && (
-                          <div className="error-key-parent-manual">
+                          <div className="shared-vpc-error-row">
                             <iconError.react
                               tag="div"
                               className="logo-alignment-style"
@@ -2405,7 +2414,7 @@ function CreateRunTime({
                           </div>
                         )}
                     </div>
-                  </>
+                  </div>
                 )}
               </div>
 
