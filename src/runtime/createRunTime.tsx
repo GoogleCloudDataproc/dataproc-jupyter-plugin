@@ -560,7 +560,7 @@ function CreateRunTime({
     if (
       !gpuDetailChangeDone &&
       (!selectedRuntimeClone ||
-        selectedRuntimeClone.runtimeConfig.properties[
+        selectedRuntimeClone.runtimeConfig.properties?.[
           'spark.dataproc.executor.resource.accelerator.type'
         ] === 'l4' ||
         gpuDetailUpdated.includes(
@@ -1150,14 +1150,19 @@ function CreateRunTime({
   };
   const handleProjectIdChange = (data: any, network: string | undefined) => {
     if(data && data !== ''){
+      if (data !== projectId) {
+        setServicesSelected('');
+      }
       setProjectId(data ?? '');
     }
   };
 
+  // Reloads the Metastore service list. The selected service is cleared in the
+  // project/network change handlers and not here, because this also runs when
+  // edit mode prefills the saved project and network.
   useEffect(() => {
     if(projectId !== '' && networkSelected !== ''){
       setServicesList([]);
-      setServicesSelected('');
       regionListAPI(projectId, networkSelected);
     }
   }, [projectId, networkSelected]);
@@ -1165,6 +1170,7 @@ function CreateRunTime({
   const handleNetworkChange = async (data: string | null) => {
     if (data !== null) {
       setNetworkSelected(data.toString());
+      setServicesSelected('');
       setIsloadingSubNetwork(true);
       setSubNetworkSelected('');
       await handleProjectIdChange(projectId, data.toString());
@@ -1172,9 +1178,13 @@ function CreateRunTime({
   };
 
   const handleNetworkSharedVpcRadioChange = () => {
+    const firstNetwork = networkList?.[0]?.toString() ?? '';
     setSelectedNetworkRadio('sharedVpc');
     setSubNetworkSelected(subNetworkList?.[0]?.toString() ?? '');
-    setNetworkSelected(networkList?.[0]?.toString() ?? '');
+    if (firstNetwork !== networkSelected) {
+      setServicesSelected('');
+    }
+    setNetworkSelected(firstNetwork);
   };
   const handleSubNetworkRadioChange = () => {
     setSelectedNetworkRadio('projectNetwork');
