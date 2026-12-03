@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import React, { ChangeEvent, useEffect, useState } from 'react';
+import React, { ChangeEvent, useEffect, useRef, useState } from 'react';
 import { LabIcon } from '@jupyterlab/ui-components';
 import { IThemeManager, Notification } from '@jupyterlab/apputils';
 import {
@@ -38,6 +38,8 @@ import {
   GPU_DEFAULT,
   SECURITY_KEY,
   KEY_MESSAGE,
+  SHARED_SUBNETWORK_URI_MESSAGE,
+  isValidSharedSubnetworkUri,
   META_STORE_TYPES,
   SPARK_META_STORE_INFO_URL,
   DATAPROC_LIGHTNING_ENGINE_PROPERTY,
@@ -182,7 +184,7 @@ function CreateRunTime({
   const [containerImageSelected, setContainerImageSelected] = useState('');
   const [serviceAccountSelected, setServiceAccountSelected] = useState('');
   const [userAccountSelected, setUserAccountSelected] = useState('');
-  const [networkList, setNetworklist] = useState([{}]);
+  const [networkList, setNetworklist] = useState<string[]>([]);
   const [subNetworkList, setSubNetworklist] = useState<string[]>([]);
   const [networkSelected, setNetworkSelected] = useState('');
   const [subNetworkSelected, setSubNetworkSelected] = useState('');
@@ -221,6 +223,13 @@ function CreateRunTime({
     []
   );
   const [sharedvpcSelected, setSharedvpcSelected] = useState('');
+  const [sharedVpcSelectionMode, setSharedVpcSelectionMode] = useState<
+    'select' | 'manual'
+  >('select');
+  const [manualSharedVpcSelected, setManualSharedVpcSelected] = useState('');
+  const [manualSharedVpcValidation, setManualSharedVpcValidation] =
+    useState(true);
+  const hasFetchedKeyRingsRef = useRef(false);
   const [gpuDetailChangeDone, setGpuDetailChangeDone] = useState(false);
 
   const [metastoreType, setMetastoreType] = useState('none');
@@ -338,7 +347,6 @@ function CreateRunTime({
           updateLogic();
           listClustersAPI();
           listNetworksAPI();
-          listKeyRingsAPI();
           runtimeSharedProject();
         } else {
           setConfigLoading(false);
@@ -352,6 +360,19 @@ function CreateRunTime({
 
     initializeRuntime();
   }, [loggedIn, configError, loginError]);
+
+  useEffect(() => {
+    if (
+      loggedIn &&
+      !configError &&
+      !loginError &&
+      selectedEncryptionRadio === 'customerManaged' &&
+      !hasFetchedKeyRingsRef.current
+    ) {
+      hasFetchedKeyRingsRef.current = true;
+      listKeyRingsAPI();
+    }
+  }, [loggedIn, configError, loginError, selectedEncryptionRadio]);
 
   // This "follower" useEffect ensures that the display state (labelDetail)
   // is always synchronized with the draft state (labelDetailUpdated) after any "commit".
@@ -860,15 +881,19 @@ function CreateRunTime({
         }
         if (executionConfig) {
           const sharedVpcMatches =
-            /projects\/(?<project>[\w\-]+)\/regions\/(?<region>[\w\-]+)\/subnetworks\/(?<subnetwork>[\w\-]+)/.exec(
-              executionConfig.subnetworkUri
+            /projects\/(?<project>[^/]+)\/regions\/(?<region>[^/]+)\/subnetworks\/(?<subnetwork>[^/?#]+)/.exec(
+              executionConfig.subnetworkUri ?? ''
             );
           // Is this a shared VPC?
           if (sharedVpcMatches?.groups?.['subnetwork']) {
-            setSharedvpcSelected(sharedVpcMatches?.groups?.['subnetwork']);
+            if (sharedVpcMatches.groups['project']) {
+              setProjectInfo(sharedVpcMatches.groups['project']);
+            }
+            setSharedvpcSelected(sharedVpcMatches.groups['subnetwork']);
+            setManualSharedVpcSelected(executionConfig.subnetworkUri);
             setSelectedNetworkRadio('sharedVpc');
           } else {
-            setSubNetworkSelected(executionConfig.subnetworkUri);
+            setSubNetworkSelected(executionConfig.subnetworkUri ?? '');
             setSelectedNetworkRadio('projectNetwork');
           }
 
@@ -950,7 +975,12 @@ function CreateRunTime({
       */
           setClusterSelected(dataprocCluster.split('/')[5]);
         }
-        listNetworksFromSubNetworkAPI(executionConfig.subnetworkUri);
+        if (
+          executionConfig?.subnetworkUri &&
+          !executionConfig.subnetworkUri.startsWith('projects/')
+        ) {
+          listNetworksFromSubNetworkAPI(executionConfig.subnetworkUri);
+        }
       }
     } else {
       displayUserInfo();
@@ -1132,19 +1162,19 @@ function CreateRunTime({
     }
   }, [projectId, networkSelected]);
 
-  const handleNetworkChange = async (data: DropdownProps | null) => {
+  const handleNetworkChange = async (data: string | null) => {
     if (data !== null) {
-      setNetworkSelected(data!.toString());
+      setNetworkSelected(data.toString());
       setIsloadingSubNetwork(true);
       setSubNetworkSelected('');
-      await handleProjectIdChange(projectId, data!.toString());
+      await handleProjectIdChange(projectId, data.toString());
     }
   };
 
   const handleNetworkSharedVpcRadioChange = () => {
     setSelectedNetworkRadio('sharedVpc');
-    setSubNetworkSelected(subNetworkList[0]!.toString());
-    setNetworkSelected(networkList[0]!.toString());
+    setSubNetworkSelected(subNetworkList?.[0]?.toString() ?? '');
+    setNetworkSelected(networkList?.[0]?.toString() ?? '');
   };
   const handleSubNetworkRadioChange = () => {
     setSelectedNetworkRadio('projectNetwork');
@@ -1244,11 +1274,15 @@ function CreateRunTime({
       versionBiglakeValidation ||
       !isValidStagingBucketUrl ||
       (selectedNetworkRadio === 'sharedVpc' &&
-        sharedSubNetworkList.length === 0) ||
-      (selectedNetworkRadio === 'sharedVpc' && sharedvpcSelected === '') ||
+        sharedVpcSelectionMode === 'select' &&
+        ((sharedSubNetworkList?.length ?? 0) === 0 ||
+          sharedvpcSelected === '')) ||
+      (selectedNetworkRadio === 'sharedVpc' &&
+        sharedVpcSelectionMode === 'manual' &&
+        !isValidSharedSubnetworkUri(manualSharedVpcSelected)) ||
       (selectedNetworkRadio === 'projectNetwork' &&
-        networkList.length !== 0 &&
-        subNetworkList.length === 0) ||
+        (networkList?.length ?? 0) !== 0 &&
+        (subNetworkList?.length ?? 0) === 0) ||
       (metastoreType === 'biglake' &&
         (dataWarehouseDir === '' ||
           !isValidDataWareHouseUrl ||
@@ -1523,9 +1557,17 @@ function CreateRunTime({
                 selectedNetworkRadio === 'projectNetwork' && {
                   subnetworkUri: subNetworkSelected
                 }),
-              ...(sharedvpcSelected &&
-                selectedNetworkRadio === 'sharedVpc' && {
-                  subnetworkUri: `projects/${projectInfo}/regions/${credentials.region_id}/subnetworks/${sharedvpcSelected}`
+              ...(selectedNetworkRadio === 'sharedVpc' &&
+                sharedVpcSelectionMode === 'manual' &&
+                manualSharedVpcSelected.trim() && {
+                  subnetworkUri: manualSharedVpcSelected.trim()
+                }),
+              ...(selectedNetworkRadio === 'sharedVpc' &&
+                sharedVpcSelectionMode === 'select' &&
+                sharedvpcSelected && {
+                  subnetworkUri: sharedvpcSelected.startsWith('projects/')
+                    ? sharedvpcSelected
+                    : `projects/${projectInfo}/regions/${credentials.region_id}/subnetworks/${sharedvpcSelected}`
                 }),
               ...(timeSelected === 'h' &&
                 idleTimeSelected && {
@@ -1692,6 +1734,29 @@ function CreateRunTime({
     }
 
     setManualKeySelected(inputValue);
+  };
+
+  const handleSharedVpcSelectRadio = () => {
+    setSharedVpcSelectionMode('select');
+    setManualSharedVpcValidation(true);
+  };
+
+  const handleSharedVpcManualRadio = () => {
+    setSharedVpcSelectionMode('manual');
+    setManualSharedVpcValidation(
+      manualSharedVpcSelected === '' ||
+        isValidSharedSubnetworkUri(manualSharedVpcSelected)
+    );
+  };
+
+  const handleManualSharedVpcSelected = (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const inputValue = event.target.value;
+    setManualSharedVpcValidation(
+      inputValue === '' || isValidSharedSubnetworkUri(inputValue)
+    );
+    setManualSharedVpcSelected(inputValue);
   };
 
   const handleKeyRingChange = (data: string | null) => {
@@ -2194,7 +2259,7 @@ function CreateRunTime({
                     <>
                       <div className="select-text-overlay">
                         <Autocomplete
-                          options={networkList}
+                          options={networkList ?? []}
                           value={networkSelected}
                           onChange={(_event, val) => handleNetworkChange(val)}
                           renderInput={params => (
@@ -2208,7 +2273,7 @@ function CreateRunTime({
                       </div>
                       <div className="select-text-overlay subnetwork-style">
                         <Autocomplete
-                          options={subNetworkList}
+                          options={subNetworkList ?? []}
                           value={subNetworkSelected}
                           onChange={(_event, val) =>
                             handleSubNetworkChange(val)
@@ -2226,7 +2291,7 @@ function CreateRunTime({
                   </div>
                 )}
                 {selectedNetworkRadio === 'projectNetwork' &&
-                  networkList.length === 0 && (
+                  (networkList?.length ?? 0) === 0 && (
                     <div className="error-key-parent">
                       <iconError.react
                         tag="div"
@@ -2252,29 +2317,78 @@ function CreateRunTime({
                     </div>
                   )}
                 {selectedNetworkRadio === 'sharedVpc' && (
-                  <div className="select-text-overlay">
-                    <Autocomplete
-                      options={sharedSubNetworkList}
-                      value={sharedvpcSelected}
-                      onChange={(_event, val) => handleSharedSubNetwork(val)}
-                      renderInput={params => (
-                        <TextField {...params} label="Shared subnetwork" />
-                      )}
-                    />
-                  </div>
-                )}
-                {selectedNetworkRadio === 'sharedVpc' &&
-                  sharedSubNetworkList.length === 0 && (
-                    <div className="error-key-parent">
-                      <iconError.react
-                        tag="div"
-                        className="logo-alignment-style"
+                  <>
+                    <div className="create-batch-encrypt">
+                      <Radio
+                        size="small"
+                        className="select-batch-encrypt-radio-style"
+                        value="selectSharedVpc"
+                        checked={sharedVpcSelectionMode === 'select'}
+                        onChange={handleSharedVpcSelectRadio}
                       />
-                      <div className="error-key-missing">
-                        No shared subnetworks are available in this region.
+                      <div className="select-text-overlay">
+                        <Autocomplete
+                          disabled={sharedVpcSelectionMode === 'manual'}
+                          options={sharedSubNetworkList ?? []}
+                          value={sharedvpcSelected}
+                          onChange={(_event, val) => handleSharedSubNetwork(val)}
+                          renderInput={params => (
+                            <TextField {...params} label="Shared subnetwork" />
+                          )}
+                        />
                       </div>
                     </div>
-                  )}
+                    {sharedVpcSelectionMode === 'select' &&
+                      (sharedSubNetworkList?.length ?? 0) === 0 && (
+                        <div className="error-key-parent">
+                          <iconError.react
+                            tag="div"
+                            className="logo-alignment-style"
+                          />
+                          <div className="error-key-missing">
+                            No shared subnetworks are available in this region.
+                          </div>
+                        </div>
+                      )}
+                    <div className="manual-input">
+                      <div className="encrypt">
+                        <Radio
+                          size="small"
+                          className="select-batch-encrypt-radio-style"
+                          value="manualSharedVpc"
+                          checked={sharedVpcSelectionMode === 'manual'}
+                          onChange={handleSharedVpcManualRadio}
+                        />
+                        <div className="select-text-overlay">
+                          <Input
+                            className={
+                              sharedVpcSelectionMode === 'select'
+                                ? 'disable-text create-batch-key manual-key'
+                                : 'create-batch-style manual-key'
+                            }
+                            value={manualSharedVpcSelected}
+                            type="text"
+                            disabled={sharedVpcSelectionMode === 'select'}
+                            onChange={handleManualSharedVpcSelected}
+                            Label="Enter subnetwork URI manually"
+                          />
+                        </div>
+                      </div>
+                      {sharedVpcSelectionMode === 'manual' &&
+                        !manualSharedVpcValidation && (
+                          <div className="error-key-parent-manual">
+                            <iconError.react
+                              tag="div"
+                              className="logo-alignment-style"
+                            />
+                            <div className="error-key-missing">
+                              {SHARED_SUBNETWORK_URI_MESSAGE}
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="select-text-overlay">
