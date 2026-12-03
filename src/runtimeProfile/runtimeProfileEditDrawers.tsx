@@ -96,6 +96,7 @@ import {
   NETWORK_TAG_MESSAGE,
   SECURITY_KEY,
   SERVICE_ACCOUNT,
+  SHARED_SUBNETWORK_URI_MESSAGE,
   SHARED_VPC,
   TIER_PREMIUM_DESC,
   TIER_PREMIUM_TITLE,
@@ -103,7 +104,8 @@ import {
   TIER_SECTION_TITLE,
   TIER_STANDARD_DESC,
   TIER_STANDARD_INFO_BANNER,
-  TIER_STANDARD_TITLE
+  TIER_STANDARD_TITLE,
+  isValidSharedSubnetworkUri
 } from '../utils/const';
 import {
   DEFAULT_INITIAL_EXECUTORS,
@@ -1766,6 +1768,17 @@ export const extractSubnetShortName = (val?: string): string => {
   );
 };
 
+export const extractHostProjectFromSubnetworkUri = (val?: string): string => {
+  if (!val) {
+    return '';
+  }
+  return (
+    /projects\/(?<project>[^/]+)\/regions\/(?<region>[^/]+)\/subnetworks\/(?<subnetwork>[^/?#]+)/.exec(
+      val.trim()
+    )?.groups?.['project'] || ''
+  );
+};
+
 const normalizeSubnetworkOption = (
   option: SubnetworkOption
 ): ISubnetworkOption =>
@@ -1825,8 +1838,26 @@ export const NetworkSecurityEditDrawer: React.FC<
   const [sharedSubnetwork, setSharedSubnetwork] = useState<string>(
     extractSubnetShortName(config.sharedSubnetwork)
   );
+  const [sharedSubnetworkSelectionMode, setSharedSubnetworkSelectionMode] =
+    useState<'select' | 'manual'>(
+      config.sharedSubnetworkSelectionMode ??
+        (config.sharedSubnetwork?.startsWith('projects/') &&
+        !config.hostProjectId
+          ? 'manual'
+          : 'select')
+    );
+  const [manualSharedSubnetworkUri, setManualSharedSubnetworkUri] =
+    useState<string>(
+      config.sharedSubnetwork?.startsWith('projects/')
+        ? config.sharedSubnetwork
+        : ''
+    );
+  const [isValidManualSharedSubnetwork, setIsValidManualSharedSubnetwork] =
+    useState<boolean>(true);
   const [hostProjectId, setHostProjectId] = useState<string>(
-    config.hostProjectId || ''
+    config.hostProjectId ||
+      extractHostProjectFromSubnetworkUri(config.sharedSubnetwork) ||
+      ''
   );
   const [networkTagsText, setNetworkTagsText] = useState<string>(
     (config.networkTags || []).join(', ')
@@ -1922,12 +1953,36 @@ export const NetworkSecurityEditDrawer: React.FC<
         service?.getNetworkFromSubnetwork
     );
 
+    const initialSharedSub = config.sharedSubnetwork?.trim() || '';
+    const initialHostProj =
+      config.hostProjectId ||
+      extractHostProjectFromSubnetworkUri(initialSharedSub) ||
+      '';
+    const resolvedSharedMode: 'select' | 'manual' =
+      config.sharedSubnetworkSelectionMode ??
+      (initialSharedSub.startsWith('projects/') && !config.hostProjectId
+        ? 'manual'
+        : 'select');
+    const initialManualSharedUri = initialSharedSub.startsWith('projects/')
+      ? initialSharedSub
+      : initialHostProj && (region || resolvedRegion) && initialSharedSub
+      ? `projects/${initialHostProj}/regions/${
+          region || resolvedRegion
+        }/subnetworks/${extractSubnetShortName(initialSharedSub)}`
+      : '';
+
     setNetworkSource(nextSource);
     setPrimaryNetwork(needsSubnetLookup ? '' : explicitNet || 'default');
     setHasResolvedParentNetwork(!needsSubnetLookup);
     setSubnetwork(cleanSub || 'default');
     setSharedSubnetwork(extractSubnetShortName(config.sharedSubnetwork));
-    setHostProjectId(config.hostProjectId || '');
+    setSharedSubnetworkSelectionMode(resolvedSharedMode);
+    setManualSharedSubnetworkUri(initialManualSharedUri);
+    setIsValidManualSharedSubnetwork(
+      !initialManualSharedUri ||
+        isValidSharedSubnetworkUri(initialManualSharedUri)
+    );
+    setHostProjectId(initialHostProj);
     setHasFetchedSubnetworks(false);
     setHasFetchedSharedSubnetworks(false);
     setSubnetworkTouched(false);
@@ -2071,11 +2126,12 @@ export const NetworkSecurityEditDrawer: React.FC<
     config.subnetwork
   ]);
 
-  // Load Shared VPC subnetworks when drawer opens and 'shared_from_host' is selected
+  // Load Shared VPC subnetworks when drawer opens and 'shared_from_host' is selected in 'select' mode
   useEffect(() => {
     if (
       !open ||
       networkSource !== 'shared_from_host' ||
+      sharedSubnetworkSelectionMode !== 'select' ||
       sharedSubnetworkOptions ||
       !service?.getSharedVpcSubnetworks
     ) {
@@ -2104,14 +2160,14 @@ export const NetworkSecurityEditDrawer: React.FC<
             .map(normalizeSubnetworkOption)
             .filter(opt => Boolean(opt.name));
           setFetchedSharedSubnetworks(subs);
-          if (sharedResult.hostProjectId !== undefined) {
+          if (sharedResult.hostProjectId) {
             setHostProjectId(sharedResult.hostProjectId);
           }
           if (subs.length > 0) {
             setSharedSubnetwork(prev =>
               prev && subs.some(opt => opt.name === prev) ? prev : subs[0].name
             );
-          } else {
+          } else if (!config.sharedSubnetwork) {
             setSharedSubnetwork('');
           }
           setHasFetchedSharedSubnetworks(true);
@@ -2136,10 +2192,12 @@ export const NetworkSecurityEditDrawer: React.FC<
   }, [
     open,
     networkSource,
+    sharedSubnetworkSelectionMode,
     projectId,
     region,
     service,
-    sharedSubnetworkOptions
+    sharedSubnetworkOptions,
+    config.sharedSubnetwork
   ]);
 
   // Load KMS Key Rings only when 'customer_managed_key' radio option is selected
@@ -2483,12 +2541,29 @@ export const NetworkSecurityEditDrawer: React.FC<
     setIsValidManualKey(value === '' || KMS_KEY_REGEX.test(value.trim()));
   };
 
+  const handleManualSharedSubnetworkChange = (value: string) => {
+    setSharedSubnetworkSelectionMode('manual');
+    setManualSharedSubnetworkUri(value);
+    setIsValidManualSharedSubnetwork(
+      value === '' || isValidSharedSubnetworkUri(value)
+    );
+  };
+
   const hasResolvedKmsKey =
     kmsKeySelectionMode === 'manual'
       ? Boolean(kmsKeyName.trim()) &&
         isValidManualKey &&
         KMS_KEY_REGEX.test(kmsKeyName.trim())
       : Boolean(keyRing.trim() && cryptoKey.trim());
+
+  const hasResolvedSharedSubnetwork =
+    sharedSubnetworkSelectionMode === 'manual'
+      ? Boolean(manualSharedSubnetworkUri.trim()) &&
+        isValidManualSharedSubnetwork &&
+        isValidSharedSubnetworkUri(manualSharedSubnetworkUri)
+      : !hasNoSharedSubnetworks &&
+        !isLoadingSharedSubnetworks &&
+        Boolean(sharedSubnetwork.trim());
 
   const isSaveDisabled =
     (networkSource === 'project' &&
@@ -2497,10 +2572,7 @@ export const NetworkSecurityEditDrawer: React.FC<
         isLoadingSubnetworks ||
         !primaryNetwork.trim() ||
         !subnetwork.trim())) ||
-    (networkSource === 'shared_from_host' &&
-      (hasNoSharedSubnetworks ||
-        isLoadingSharedSubnetworks ||
-        !sharedSubnetwork.trim())) ||
+    (networkSource === 'shared_from_host' && !hasResolvedSharedSubnetwork) ||
     (encryption === 'customer_managed_key' && !hasResolvedKmsKey);
 
   const handleSave = () => {
@@ -2530,20 +2602,35 @@ export const NetworkSecurityEditDrawer: React.FC<
       finalKmsKeyName = kmsKeyName.trim() || undefined;
     }
 
+    const isManualSharedMode =
+      networkSource === 'shared_from_host' &&
+      sharedSubnetworkSelectionMode === 'manual';
+    const finalSharedSubnetwork =
+      networkSource === 'shared_from_host'
+        ? (isManualSharedMode
+            ? manualSharedSubnetworkUri.trim()
+            : sharedSubnetwork.trim()) || undefined
+        : undefined;
+    const finalHostProjectId =
+      networkSource === 'shared_from_host'
+        ? (isManualSharedMode
+            ? extractHostProjectFromSubnetworkUri(manualSharedSubnetworkUri) ||
+              hostProjectId
+            : hostProjectId) || undefined
+        : undefined;
+
     onSave({
       ...config,
       networkSource,
       primaryNetwork,
       networkInThisProject: primaryNetwork,
       subnetwork: subnetwork.trim(),
-      sharedSubnetwork:
+      sharedSubnetwork: finalSharedSubnetwork,
+      sharedSubnetworkSelectionMode:
         networkSource === 'shared_from_host'
-          ? sharedSubnetwork.trim() || undefined
+          ? sharedSubnetworkSelectionMode
           : undefined,
-      hostProjectId:
-        networkSource === 'shared_from_host'
-          ? hostProjectId || undefined
-          : undefined,
+      hostProjectId: finalHostProjectId,
       networkTags: parsedTags,
       internalIpOnly,
       executionIdentity,
@@ -2863,78 +2950,166 @@ export const NetworkSecurityEditDrawer: React.FC<
 
             {networkSource === 'shared_from_host' && (
               <div className="edit-drawer-nested-fields">
-                <FormControl
-                  ref={sharedSubnetworkFormControlRef}
-                  size="small"
-                  fullWidth
-                  variant="outlined"
-                  className="edit-drawer-select-with-help"
+                <div
+                  className="edit-drawer-radio-option"
+                  onClick={() => setSharedSubnetworkSelectionMode('select')}
+                  role="radio"
+                  aria-checked={sharedSubnetworkSelectionMode === 'select'}
+                  tabIndex={0}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSharedSubnetworkSelectionMode('select');
+                    }
+                  }}
                 >
-                  <InputLabel id="edit-shared-subnetwork-label">
-                    Shared subnetwork *
-                  </InputLabel>
-                  <Select
-                    labelId="edit-shared-subnetwork-label"
-                    id="edit-shared-subnetwork"
-                    label="Shared subnetwork *"
-                    disabled={isLoadingSharedSubnetworks}
-                    value={
-                      resolvedSharedSubnetworkOptions.some(
-                        opt => opt.name === sharedSubnetwork
-                      )
-                        ? sharedSubnetwork
-                        : ''
-                    }
-                    renderValue={selected => selected}
-                    endAdornment={renderFieldHelpIcon(
-                      'The Compute Engine subnetwork with Private Google Access enabled.'
-                    )}
-                    MenuProps={sharedSubnetworkMenuProps}
-                    onOpen={() => {
-                      const width =
-                        sharedSubnetworkFormControlRef.current?.clientWidth;
-                      if (width) {
-                        setSharedSubnetworkMenuWidth(width);
-                      }
-                    }}
-                    onChange={e =>
-                      setSharedSubnetwork(e.target.value as string)
-                    }
-                  >
-                    {resolvedSharedSubnetworkOptions.length === 0 ? (
-                      <MenuItem value="__no_items__" disabled>
-                        No items to display
-                      </MenuItem>
-                    ) : (
-                      resolvedSharedSubnetworkOptions.map(sub => (
-                        <MenuItem
-                          key={sub.name}
-                          value={sub.name}
-                          className="edit-drawer-subnetwork-menu-item"
-                        >
-                          <span className="edit-drawer-subnetwork-option">
-                            <span className="edit-drawer-subnetwork-option-name">
-                              {sub.name}
-                            </span>
-                            {sub.ipCidrRange && (
-                              <span className="edit-drawer-subnetwork-option-cidr">
-                                {`IP Range: ${sub.ipCidrRange}`}
-                              </span>
-                            )}
-                          </span>
-                        </MenuItem>
-                      ))
-                    )}
-                  </Select>
-                </FormControl>
-                {hasNoSharedSubnetworks && (
-                  <div className="edit-drawer-info-banner">
-                    <div className="edit-drawer-info-banner-icon" />
-                    <div className="edit-drawer-info-banner-text">
-                      No shared subnetworks are available in this region.
+                  <Radio
+                    id="edit-shared-subnetwork-mode-select"
+                    checked={sharedSubnetworkSelectionMode === 'select'}
+                    onChange={() => setSharedSubnetworkSelectionMode('select')}
+                    size="small"
+                    color="primary"
+                  />
+                  <div className="edit-drawer-option-content">
+                    <div className="edit-drawer-option-title">
+                      Select a shared subnetwork
                     </div>
                   </div>
+                </div>
+
+                {sharedSubnetworkSelectionMode === 'select' && (
+                  <>
+                    <FormControl
+                      ref={sharedSubnetworkFormControlRef}
+                      size="small"
+                      fullWidth
+                      variant="outlined"
+                      className="edit-drawer-select-with-help"
+                    >
+                      <InputLabel id="edit-shared-subnetwork-label">
+                        Shared subnetwork *
+                      </InputLabel>
+                      <Select
+                        labelId="edit-shared-subnetwork-label"
+                        id="edit-shared-subnetwork"
+                        label="Shared subnetwork *"
+                        disabled={isLoadingSharedSubnetworks}
+                        value={
+                          resolvedSharedSubnetworkOptions.some(
+                            opt => opt.name === sharedSubnetwork
+                          )
+                            ? sharedSubnetwork
+                            : ''
+                        }
+                        renderValue={selected => selected}
+                        endAdornment={renderFieldHelpIcon(
+                          'The Compute Engine subnetwork with Private Google Access enabled.'
+                        )}
+                        MenuProps={sharedSubnetworkMenuProps}
+                        onOpen={() => {
+                          const width =
+                            sharedSubnetworkFormControlRef.current?.clientWidth;
+                          if (width) {
+                            setSharedSubnetworkMenuWidth(width);
+                          }
+                        }}
+                        onChange={e =>
+                          setSharedSubnetwork(e.target.value as string)
+                        }
+                      >
+                        {resolvedSharedSubnetworkOptions.length === 0 ? (
+                          <MenuItem value="__no_items__" disabled>
+                            No items to display
+                          </MenuItem>
+                        ) : (
+                          resolvedSharedSubnetworkOptions.map(sub => (
+                            <MenuItem
+                              key={sub.name}
+                              value={sub.name}
+                              className="edit-drawer-subnetwork-menu-item"
+                            >
+                              <span className="edit-drawer-subnetwork-option">
+                                <span className="edit-drawer-subnetwork-option-name">
+                                  {sub.name}
+                                </span>
+                                {sub.ipCidrRange && (
+                                  <span className="edit-drawer-subnetwork-option-cidr">
+                                    {`IP Range: ${sub.ipCidrRange}`}
+                                  </span>
+                                )}
+                              </span>
+                            </MenuItem>
+                          ))
+                        )}
+                      </Select>
+                    </FormControl>
+                    {hasNoSharedSubnetworks && (
+                      <div className="edit-drawer-info-banner">
+                        <div className="edit-drawer-info-banner-icon" />
+                        <div className="edit-drawer-info-banner-text">
+                          No shared subnetworks are available in this region.
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
+
+                <div
+                  className="edit-drawer-radio-option"
+                  onClick={() => setSharedSubnetworkSelectionMode('manual')}
+                  role="radio"
+                  aria-checked={sharedSubnetworkSelectionMode === 'manual'}
+                  tabIndex={0}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSharedSubnetworkSelectionMode('manual');
+                    }
+                  }}
+                >
+                  <Radio
+                    id="edit-shared-subnetwork-mode-manual"
+                    checked={sharedSubnetworkSelectionMode === 'manual'}
+                    onChange={() => setSharedSubnetworkSelectionMode('manual')}
+                    size="small"
+                    color="primary"
+                  />
+                  <div className="edit-drawer-option-content">
+                    <div className="edit-drawer-option-title">
+                      Enter subnetwork URI manually
+                    </div>
+                  </div>
+                </div>
+
+                {sharedSubnetworkSelectionMode === 'manual' && (
+                  <div className="edit-drawer-field-group">
+                    <div className="edit-drawer-helper-text">
+                      Enter the full Shared VPC subnetwork URI.
+                      <br />
+                      {SHARED_SUBNETWORK_URI_MESSAGE}
+                    </div>
+                    <TextField
+                      id="edit-shared-subnetwork-uri"
+                      label="Shared subnetwork URI *"
+                      placeholder="projects/<host-project>/regions/<region>/subnetworks/<subnetwork>"
+                      value={manualSharedSubnetworkUri}
+                      onChange={e =>
+                        handleManualSharedSubnetworkChange(e.target.value)
+                      }
+                      error={!isValidManualSharedSubnetwork}
+                      helperText={
+                        !isValidManualSharedSubnetwork
+                          ? SHARED_SUBNETWORK_URI_MESSAGE
+                          : undefined
+                      }
+                      variant="outlined"
+                      size="small"
+                      fullWidth
+                      InputLabelProps={{ shrink: true }}
+                    />
+                  </div>
+                )}
+
                 <div className="edit-drawer-field-group">
                   <TextField
                     id="edit-shared-network-tags"

@@ -1125,5 +1125,47 @@ describe('RuntimeProfileService', () => {
         notifySpy.mockRestore();
       }
     });
+
+    it('returns empty hostProjectId and subnetworks without calling listUsable when getXpnHost returns 403', async () => {
+      const notifySpy = jest
+        .spyOn(Notification, 'emit')
+        .mockImplementation(() => 'id');
+      try {
+        const service = new RuntimeProfileService(false);
+        (authApi as jest.Mock).mockResolvedValue({
+          access_token: 'live-token',
+          project_id: 'service-project',
+          region_id: 'europe-west1'
+        });
+        (loggedFetch as jest.Mock).mockResolvedValueOnce({
+          text: jest.fn().mockResolvedValue(
+            JSON.stringify({
+              error: {
+                code: 403,
+                message: "Required 'compute.projects.get' permission"
+              }
+            })
+          )
+        });
+
+        const result = await service.getSharedVpcSubnetworks(
+          'service-project',
+          'europe-west1'
+        );
+
+        expect(result).toEqual({
+          hostProjectId: '',
+          subnetworks: []
+        });
+        expect(loggedFetch).toHaveBeenCalledTimes(1);
+        expect(notifySpy).toHaveBeenCalledWith(
+          "Required 'compute.projects.get' permission",
+          'error',
+          expect.any(Object)
+        );
+      } finally {
+        notifySpy.mockRestore();
+      }
+    });
   });
 });
