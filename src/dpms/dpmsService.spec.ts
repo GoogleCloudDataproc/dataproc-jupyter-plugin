@@ -47,7 +47,7 @@ import { DpmsService } from './dpmsService';
 import { authApi, loggedFetch } from '../utils/utils';
 import { DataprocLoggingService, LOG_LEVEL } from '../utils/loggingService';
 
-const flush = () => new Promise<void>(resolve => process.nextTick(resolve));
+const flush = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 const mockCreds = {
   access_token: 'test-token',
@@ -347,8 +347,8 @@ describe('DpmsService', () => {
         config: { metastoreConfig: { dataprocMetastoreService: svc } }
       }),
       errMsg: 'Cluster not found',
-      logMsg: 'Error listing session details',
-      notifyPrefix: 'Failed to fetch session details'
+      logMsg: 'Error listing clusters details',
+      notifyPrefix: 'Failed to fetch cluster details'
     },
     {
       name: 'getSessionDetailsAPIService',
@@ -359,8 +359,8 @@ describe('DpmsService', () => {
         environmentConfig: { peripheralsConfig: { metastoreService: svc } }
       }),
       errMsg: 'Session denied',
-      logMsg: 'Error listing clusters details',
-      notifyPrefix: 'Failed to fetch cluster details'
+      logMsg: 'Error listing session details',
+      notifyPrefix: 'Failed to fetch session details'
     }
   ])('$name', ({ fn, nb, url, wrapDpms, errMsg, logMsg, notifyPrefix }) => {
     const run = async (targetNb = nb) => {
