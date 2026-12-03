@@ -584,7 +584,7 @@ const DpmsComponent = ({
                       ),
                       endAdornment: searchTerm && (
                         <IconButton
-                          aria-label="toggle password visibility"
+                          aria-label="Clear search"
                           onClick={handleSearchClear}
                         >
                           <iconSearchClear.react
