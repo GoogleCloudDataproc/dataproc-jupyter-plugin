@@ -743,10 +743,7 @@ function CreateRunTime({
 
       let runtimeKeys: string[] = [];
       if (Object.keys(selectedRuntimeClone).length !== 0) {
-        if (
-          selectedRuntimeClone.hasOwnProperty('labels') &&
-          selectedRuntimeClone.labels
-        ) {
+        if (selectedRuntimeClone.labels) {
           const updatedLabelDetail = Object.entries(
             selectedRuntimeClone.labels
           ).map(([k, v]) => `${k}:${v}`);
@@ -907,7 +904,7 @@ function CreateRunTime({
             setSelectedNetworkRadio('projectNetwork');
           }
 
-          if (executionConfig.hasOwnProperty('idleTtl') && executionConfig.idleTtl) {
+          if (executionConfig.idleTtl) {
             const idleTtlStr = executionConfig.idleTtl.toString();
             const idleTtlUnit = idleTtlStr.slice(-1);
 
@@ -917,7 +914,7 @@ function CreateRunTime({
             setIdleTimeSelected(idleTtlInSecondsWithoutUnit);
           }
 
-          if (executionConfig.hasOwnProperty('ttl') && executionConfig.ttl) {
+          if (executionConfig.ttl) {
             const ttlStr = executionConfig.ttl.toString();
             const ttlUnit = ttlStr.slice(-1); // Extracting the last character 's'
 

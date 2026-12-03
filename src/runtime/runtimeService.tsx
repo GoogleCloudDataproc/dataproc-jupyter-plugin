@@ -461,12 +461,12 @@ export class RuntimeService {
       } catch (err) {
         setSharedSubNetworkList([]);
         DataprocLoggingService.log(
-          'Error displaying user info',
+          'Error fetching Shared VPC host project',
           LOG_LEVEL.ERROR
         );
 
         Notification.emit(
-          `Failed to fetch user information : ${err}`,
+          `Failed to fetch Shared VPC host project : ${err}`,
           'error',
           {
             autoClose: 5000
