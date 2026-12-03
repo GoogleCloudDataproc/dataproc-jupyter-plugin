@@ -45,7 +45,7 @@ jest.mock('./dpmsService', () => ({
 }));
 
 jest.mock('react-arborist', () => {
-  const React = require('react');
+  const React = require('react') as typeof import('react');
   return {
     Tree: ({
       initialData,
@@ -54,20 +54,13 @@ jest.mock('react-arborist', () => {
       idAccessor,
       children
     }: any) => {
-      const [openIds, setOpenIds] = React.useState({});
+      const [openIds, setOpenIds] = React.useState<Record<string, boolean>>({});
       const rootNode = { id: '__root__', parent: null, data: { name: '' } };
 
-      const matchesRecursive = (item: any): boolean => {
-        if (!searchTerm) {
-          return true;
-        }
-        if (searchMatch && searchMatch({ data: item }, searchTerm)) {
-          return true;
-        }
-        return (
-          Array.isArray(item.children) && item.children.some(matchesRecursive)
-        );
-      };
+      const matchesRecursive = (item: any): boolean =>
+        !searchTerm ||
+        Boolean(searchMatch?.({ data: item }, searchTerm)) ||
+        (Array.isArray(item.children) && item.children.some(matchesRecursive));
 
       const renderBranch = (items: any[], parentNode: any): any[] =>
         items.filter(matchesRecursive).flatMap(item => {
@@ -78,17 +71,12 @@ jest.mock('react-arborist', () => {
             parent: parentNode,
             children: item.children || [],
             isOpen: Boolean(openIds[id]),
-            toggle: () =>
-              setOpenIds((prev: Record<string, boolean>) => ({
-                ...prev,
-                [id]: !prev[id]
-              }))
+            toggle: () => setOpenIds(prev => ({ ...prev, [id]: !prev[id] }))
           };
           const rendered = children({ node: nodeApi, style: {} });
-          const childNodes =
-            item.children && item.children.length > 0
-              ? renderBranch(item.children, nodeApi)
-              : [];
+          const childNodes = item.children?.length
+            ? renderBranch(item.children, nodeApi)
+            : [];
           return [
             React.createElement(
               'div',
@@ -125,12 +113,14 @@ const createMockApp = () =>
     commands: { execute: jest.fn() }
   } as unknown as JupyterLab);
 
-const createMockThemeManager = () =>
-  ({
+const createMockThemeManager = () => {
+  const manager = {
     theme: 'JupyterLab Light',
-    isLight: jest.fn(() => true),
-    themeChanged: new Signal<IThemeManager, any>({} as IThemeManager)
-  } as unknown as IThemeManager);
+    isLight: jest.fn(() => true)
+  } as any;
+  manager.themeChanged = new Signal<IThemeManager, any>(manager);
+  return manager as IThemeManager;
+};
 
 const mockColumnPayloads: Record<string, any> = {
   'entry/orders': {
@@ -176,7 +166,10 @@ const setupHappyClusterFlow = () => {
       setDbNames,
       setTotalDbs,
       setApiErr,
-      setSchemaErr
+      setSchemaErr,
+      _setNoDpms,
+      _setIsLoading,
+      _setApiMsg
     ) => {
       if (nb && dpms) {
         setDbDetails({ db_b: 'DB B desc', db_a: 'DB A desc' });
@@ -206,7 +199,7 @@ const setupHappyClusterFlow = () => {
     }
   );
   (DpmsService.getColumnDetailsAPIService as jest.Mock).mockImplementation(
-    async (name, nb, setColResp, setLoading) => {
+    async (name, nb, setColResp, setLoading, _data) => {
       if (nb && mockColumnPayloads[name]) {
         setColResp((prev: any[]) => [...prev, mockColumnPayloads[name]]);
         setLoading(false);
@@ -376,7 +369,7 @@ describe('dpmsWidget', () => {
     expect(container.textContent).not.toContain('users');
 
     const clearBtn = container.querySelector(
-      'button[aria-label="toggle password visibility"]'
+      'button[aria-label="Clear search"]'
     ) as HTMLButtonElement;
     expect(clearBtn).not.toBeNull();
     act(() => {
@@ -390,7 +383,7 @@ describe('dpmsWidget', () => {
   it('displays error messages for missing DPMS on session/cluster, API error, schema error, and unset notebook', async () => {
     localStorage.setItem('notebookValue', 'my-session/sessions');
     (DpmsService.getSessionDetailsAPIService as jest.Mock).mockImplementation(
-      async (nb, _setLoading, setSession, setNoDpms) => {
+      async (nb, _setLoading, setSession, setNoDpms, _setDpms) => {
         if (nb) {
           setSession(true);
           setNoDpms(true);
@@ -405,7 +398,7 @@ describe('dpmsWidget', () => {
 
     localStorage.setItem('notebookValue', 'my-cluster/clusters');
     (DpmsService.getClusterDetailsAPIService as jest.Mock).mockImplementation(
-      async (nb, _setLoading, setCluster, setNoDpms) => {
+      async (nb, _setLoading, setCluster, setNoDpms, _setDpms) => {
         if (nb) {
           setCluster(true);
           setNoDpms(true);
@@ -459,7 +452,9 @@ describe('dpmsWidget', () => {
         _setTotal,
         setApiErr,
         setSchemaErr,
-        setNoDpms
+        setNoDpms,
+        _setIsLoading,
+        _setApiMsg
       ) => {
         if (dpms) {
           setApiErr(false);
