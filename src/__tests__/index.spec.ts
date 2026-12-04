@@ -15,172 +15,27 @@
  * limitations under the License.
  */
 
-import { Panel } from '@lumino/widgets';
-import { NotebookPanel } from '@jupyterlab/notebook';
-
-jest.mock('@jupyter/web-components', () => ({
-  provideJupyterDesignSystem: jest.fn().mockReturnValue({
-    register: jest.fn()
-  }),
-  jpButton: jest.fn(),
-  jpToolbar: jest.fn(),
-  addJupyterLabThemeChangeListener: jest.fn()
-}));
-
-jest.mock('@jupyter/react-components', () => ({
-  Button: () => null
-}));
-
-jest.mock('../cluster/cluster', () => {
-  const { Widget } = require('@lumino/widgets');
-  return {
-    Cluster: jest.fn().mockImplementation(() => new Widget())
-  };
-});
-
-jest.mock('../batches/batches', () => {
-  const { Widget } = require('@lumino/widgets');
-  return {
-    Batches: jest.fn().mockImplementation(() => new Widget())
-  };
-});
-
-jest.mock('../notebookTemplates/notebookTemplates', () => {
-  const { Widget } = require('@lumino/widgets');
-  return {
-    NotebookTemplates: jest.fn().mockImplementation(() => new Widget())
-  };
-});
-
-jest.mock('../login/authLogin', () => {
-  const { Widget } = require('@lumino/widgets');
-  return {
-    AuthLogin: jest.fn().mockImplementation(() => new Widget())
-  };
-});
-
-jest.mock('../dpms/dpmsWidget', () => {
-  const { Widget } = require('@lumino/widgets');
-  return {
-    dpmsWidget: jest.fn().mockImplementation(() => new Widget())
-  };
-});
-
-jest.mock('../bigQuery/bigQueryWidget', () => {
-  const { Widget } = require('@lumino/widgets');
-  return {
-    BigQueryWidget: jest.fn().mockImplementation(() => new Widget())
-  };
-});
-
-jest.mock('../runtime/runtimeTemplate', () => {
-  const { Widget } = require('@lumino/widgets');
-  return {
-    RuntimeTemplate: jest.fn().mockImplementation(() => new Widget())
-  };
-});
-
-jest.mock('../runtimeProfile/createRuntimeProfile', () => {
-  const { Widget } = require('@lumino/widgets');
-  return {
-    CreateRuntimeProfile: jest.fn().mockImplementation(() => new Widget())
-  };
-});
-
-jest.mock('../controls/NotebookButtonExtension', () => {
-  return {
-    NotebookButtonExtension: class MockNotebookButtonExtension { }
-  };
-});
-
-jest.mock('../bigQuery/bigQueryService', () => ({
-  BigQueryService: {
-    checkBigQueryDatasetsAPIService: jest
-      .fn()
-      .mockResolvedValue({ is_enabled: true })
-  }
-}));
-
-jest.mock('../runtime/runtimeService', () => ({
-  RuntimeService: {
-    checkDataprocApiEnabledService: jest
-      .fn()
-      .mockResolvedValue({ is_enabled: true })
-  }
-}));
-
-jest.mock('../notebookTemplates/notebookTemplatesService', () => ({
-  handleClickService: jest.fn()
-}));
-
-jest.mock('../handler/handler', () => ({
-  requestAPI: jest.fn()
-}));
-
-jest.mock('../utils/utils', () => ({
-  authApi: jest.fn().mockResolvedValue({
-    project_id: 'test-project',
-    login_error: false,
-    config_error: false
-  }),
-  iconDisplay: jest.fn().mockReturnValue({})
-}));
-
-jest.mock('../utils/loggingService', () => ({
-  DataprocLoggingService: {
-    attach: jest.fn(),
-    log: jest.fn()
-  },
-  LOG_LEVEL: {
-    INFO: 0,
-    WARNING: 1,
-    ERROR: 2
-  }
-}));
-
-jest.mock('@jupyterlab/services', () => ({
-  KernelAPI: {
-    listRunning: jest.fn().mockResolvedValue([])
-  },
-  KernelSpecAPI: {
-    getSpecs: jest.fn().mockResolvedValue({
-      kernelspecs: {
-        'session-kernel': {
-          name: 'session-kernel',
-          display_name: 'Session Kernel',
-          argv: ['python'],
-          resources: {
-            endpointParentResource: 'projects/p/locations/l/sessions/s1'
-          },
-          metadata: {}
-        },
-        'cluster-kernel': {
-          name: 'cluster-kernel',
-          display_name: 'Cluster Kernel',
-          argv: ['python'],
-          resources: {
-            endpointParentResource: 'projects/p/regions/r/clusters/c1'
-          },
-          metadata: {}
-        }
-      }
-    })
-  }
-}));
-
-jest.mock('@jupyterlab/apputils', () => {
-  const actual = jest.requireActual('@jupyterlab/apputils');
-  return {
-    ...actual,
-    Notification: {
-      error: jest.fn(),
-      info: jest.fn(),
-      warning: jest.fn(),
-      success: jest.fn()
-    }
-  };
-});
-
+import { Panel, Widget } from '@lumino/widgets';
+import {
+  ILabShell,
+  JupyterFrontEnd,
+  JupyterLab
+} from '@jupyterlab/application';
+import {
+  IThemeManager,
+  MainAreaWidget,
+  Notification
+} from '@jupyterlab/apputils';
+import { IDocumentManager } from '@jupyterlab/docmanager';
+import {
+  IDefaultFileBrowser,
+  IFileBrowserFactory
+} from '@jupyterlab/filebrowser';
+import { ILauncher } from '@jupyterlab/launcher';
+import { IMainMenu } from '@jupyterlab/mainmenu';
+import { INotebookTracker, NotebookPanel } from '@jupyterlab/notebook';
+import { KernelAPI, KernelSpecAPI } from '@jupyterlab/services';
+import { ISettingRegistry } from '@jupyterlab/settingregistry';
 import extension from '../index';
 import { PLUGIN_ID } from '../utils/const';
 import { DataprocLoggingService } from '../utils/loggingService';
@@ -195,69 +50,373 @@ import { BigQueryWidget } from '../bigQuery/bigQueryWidget';
 import { dpmsWidget } from '../dpms/dpmsWidget';
 import { requestAPI } from '../handler/handler';
 import { eventEmitter } from '../utils/signalEmitter';
-import { Notification, MainAreaWidget } from '@jupyterlab/apputils';
 import NotebookTemplateService from '../notebookTemplates/notebookTemplatesService';
+import { BigQueryService } from '../bigQuery/bigQueryService';
+import { RuntimeService } from '../runtime/runtimeService';
+import { authApi, iconDisplay } from '../utils/utils';
+import { setupNotificationSystem } from '../notifications';
+
+jest.mock('../cluster/cluster', () => {
+  const { Widget: LuminoWidget } = require('@lumino/widgets');
+  return {
+    Cluster: jest.fn().mockImplementation(() => new LuminoWidget())
+  };
+});
+
+jest.mock('../batches/batches', () => {
+  const { Widget: LuminoWidget } = require('@lumino/widgets');
+  return {
+    Batches: jest.fn().mockImplementation(() => new LuminoWidget())
+  };
+});
+
+jest.mock('../notebookTemplates/notebookTemplates', () => {
+  const { Widget: LuminoWidget } = require('@lumino/widgets');
+  return {
+    NotebookTemplates: jest.fn().mockImplementation(() => new LuminoWidget())
+  };
+});
+
+jest.mock('../login/authLogin', () => {
+  const { Widget: LuminoWidget } = require('@lumino/widgets');
+  return {
+    AuthLogin: jest.fn().mockImplementation(() => new LuminoWidget())
+  };
+});
+
+jest.mock('../dpms/dpmsWidget', () => {
+  const { Widget: LuminoWidget } = require('@lumino/widgets');
+  class MockDpmsWidget extends LuminoWidget {}
+  const dpmsWidgetMock = jest.fn(() => new MockDpmsWidget());
+  // Preserve prototype chain so `widget instanceof dpmsWidget` succeeds in loadDpmsWidget
+  dpmsWidgetMock.prototype = MockDpmsWidget.prototype;
+  return { dpmsWidget: dpmsWidgetMock };
+});
+
+jest.mock('../bigQuery/bigQueryWidget', () => {
+  const { Widget: LuminoWidget } = require('@lumino/widgets');
+  return {
+    BigQueryWidget: jest.fn().mockImplementation(() => new LuminoWidget())
+  };
+});
+
+jest.mock('../runtime/runtimeTemplate', () => {
+  const { Widget: LuminoWidget } = require('@lumino/widgets');
+  return {
+    RuntimeTemplate: jest.fn().mockImplementation(() => new LuminoWidget())
+  };
+});
+
+jest.mock('../runtimeProfile/createRuntimeProfile', () => {
+  const { Widget: LuminoWidget } = require('@lumino/widgets');
+  return {
+    CreateRuntimeProfile: jest.fn().mockImplementation(() => new LuminoWidget())
+  };
+});
+
+jest.mock('../controls/NotebookButtonExtension', () => ({
+  NotebookButtonExtension: class MockNotebookButtonExtension {}
+}));
+
+jest.mock('../notifications', () => ({
+  setupNotificationSystem: jest.fn()
+}));
+
+jest.mock('../bigQuery/bigQueryService', () => ({
+  BigQueryService: {
+    checkBigQueryDatasetsAPIService: jest.fn()
+  }
+}));
+
+jest.mock('../runtime/runtimeService', () => ({
+  RuntimeService: {
+    checkDataprocApiEnabledService: jest.fn()
+  }
+}));
+
+jest.mock('../notebookTemplates/notebookTemplatesService', () => ({
+  __esModule: true,
+  default: {
+    handleClickService: jest.fn()
+  }
+}));
+
+// Default resolved GCP service URLs satisfy src/utils/const.ts module-load IIFE.
+jest.mock('../handler/handler', () => ({
+  requestAPI: jest.fn(() =>
+    Promise.resolve({
+      dataproc_url: 'https://dataproc.googleapis.com/',
+      compute_url: 'https://compute.googleapis.com/compute',
+      metastore_url: 'https://metastore.googleapis.com/',
+      cloudkms_url: 'https://cloudkms.googleapis.com/',
+      cloudresourcemanager_url: 'https://cloudresourcemanager.googleapis.com/',
+      datacatalog_url: 'https://datacatalog.googleapis.com/',
+      storage_url: 'https://storage.googleapis.com/'
+    })
+  )
+}));
+
+jest.mock('../utils/utils', () => ({
+  ...jest.requireActual('../utils/utils'),
+  authApi: jest.fn(),
+  iconDisplay: jest.fn()
+}));
+
+jest.mock('../utils/loggingService', () => ({
+  ...jest.requireActual('../utils/loggingService'),
+  DataprocLoggingService: {
+    attach: jest.fn(),
+    log: jest.fn()
+  }
+}));
+
+jest.mock('@jupyterlab/services', () => {
+  const actual = jest.requireActual('@jupyterlab/services');
+  return {
+    ...actual,
+    KernelAPI: {
+      ...actual.KernelAPI,
+      listRunning: jest.fn()
+    },
+    KernelSpecAPI: {
+      ...actual.KernelSpecAPI,
+      getSpecs: jest.fn()
+    }
+  };
+});
+
+jest.mock('@jupyterlab/apputils', () => {
+  const actual = jest.requireActual('@jupyterlab/apputils');
+  return {
+    ...actual,
+    Notification: {
+      ...actual.Notification,
+      error: jest.fn(),
+      info: jest.fn(),
+      warning: jest.fn(),
+      success: jest.fn()
+    }
+  };
+});
+
+const defaultRequestAPIImpl = (requestAPI as jest.Mock).getMockImplementation();
+
+const flushPromises = () =>
+  new Promise<void>(resolve => setTimeout(resolve, 0));
+
+const DEFAULT_SETTINGS = {
+  enable_bigquery_integration: true,
+  enable_metastore_integration: true,
+  enable_cloud_storage_integration: true,
+  enable_runtime_profile_integration: true
+};
+
+const DEFAULT_CREDENTIALS = {
+  project_id: 'test-project',
+  login_error: false,
+  config_error: false
+};
+
+const DEFAULT_KERNEL_SPECS = {
+  kernelspecs: {
+    'session-kernel': {
+      name: 'session-kernel',
+      display_name: 'Session Kernel',
+      argv: ['python'],
+      resources: {
+        endpointParentResource: 'projects/p/locations/l/sessions/s1'
+      },
+      metadata: {}
+    },
+    'cluster-kernel': {
+      name: 'cluster-kernel',
+      display_name: 'Cluster Kernel',
+      argv: ['python'],
+      resources: {
+        endpointParentResource: 'projects/p/regions/r/clusters/c1'
+      },
+      metadata: {}
+    }
+  }
+};
+
+interface IMockRequestApiOverrides {
+  settings?: Record<string, unknown>;
+  checkResourceManager?:
+    | { status: string; error?: string }
+    | (() => Promise<unknown>);
+  jupyterlabVersion?: string | (() => Promise<unknown>);
+  updatePlugin?: Record<string, unknown> | (() => Promise<unknown>);
+}
 
 describe('extension index.ts comprehensive test suite', () => {
-  let appMock: any;
-  let factoryMock: any;
-  let defaultFileBrowserMock: any;
-  let launcherMock: any;
-  let mainMenuMock: any;
-  let labShellMock: any;
-  let notebookTrackerMock: any;
-  let themeManagerMock: any;
-  let settingRegistryMock: any;
-  let documentManagerMock: any;
+  const initialDocumentTitle = document.title;
+
+  let appMock: {
+    commands: {
+      addCommand: jest.Mock;
+      execute: jest.Mock;
+    };
+    restored: Promise<void>;
+    shell: {
+      add: jest.Mock;
+      activateById: jest.Mock;
+      currentWidget: { update: jest.Mock } | null;
+    };
+    docRegistry: {
+      addWidgetExtension: jest.Mock;
+    };
+    serviceManager: {
+      contents: {
+        save: jest.Mock;
+      };
+    };
+  };
+  let factoryMock: {
+    tracker: {
+      currentWidget: { model: { path: string } } | null;
+    };
+  };
+  let defaultFileBrowserMock: IDefaultFileBrowser;
+  let launcherMock: { add: jest.Mock };
+  let mainMenuMock: IMainMenu;
+  let labShellMock: {
+    currentChanged: { connect: jest.Mock };
+  };
+  let notebookTrackerMock: INotebookTracker;
+  let themeManagerMock: {
+    theme: string | null;
+    isLight: jest.Mock;
+    themeChanged: { connect: jest.Mock };
+  };
+  let settingRegistryMock: { load: jest.Mock };
+  let documentManagerMock: IDocumentManager;
+
   let commandsMap: Map<string, any>;
-  let launcherItems: any[];
   let currentChangedCallback:
-    | ((sender: any, args: any) => Promise<void>)
+    | ((
+        sender: unknown,
+        args: { oldValue: any; newValue: any }
+      ) => Promise<void>)
     | null = null;
   let themeChangedCallback: (() => void) | null = null;
+  let resolveRestored: () => void;
+  let rejectRestored: (reason?: unknown) => void;
+  let registeredEmitterListeners: Array<{
+    event: string;
+    listener: Parameters<typeof eventEmitter.on>[1];
+  }>;
+  let registeredWindowListeners: Array<{
+    type: string;
+    listener: EventListenerOrEventListenerObject;
+  }>;
+
+  const configureRequestAPI = (overrides: IMockRequestApiOverrides = {}) => {
+    const settingsResponse = overrides.settings ?? DEFAULT_SETTINGS;
+    const resourceManagerHandler = overrides.checkResourceManager ?? {
+      status: 'OK'
+    };
+    const versionHandler = overrides.jupyterlabVersion ?? '0.1.0';
+    const updatePluginHandler = overrides.updatePlugin ?? {};
+
+    (requestAPI as jest.Mock).mockImplementation(
+      (endpoint: string, ...args: unknown[]) => {
+        if (endpoint === 'settings') {
+          return Promise.resolve(settingsResponse);
+        }
+        if (endpoint.startsWith('checkResourceManager')) {
+          return typeof resourceManagerHandler === 'function'
+            ? resourceManagerHandler()
+            : Promise.resolve(resourceManagerHandler);
+        }
+        if (endpoint.startsWith('jupyterlabVersion')) {
+          return typeof versionHandler === 'function'
+            ? versionHandler()
+            : Promise.resolve(versionHandler);
+        }
+        if (endpoint.startsWith('updatePlugin')) {
+          return typeof updatePluginHandler === 'function'
+            ? updatePluginHandler()
+            : Promise.resolve(updatePluginHandler);
+        }
+        return defaultRequestAPIImpl
+          ? defaultRequestAPIImpl(endpoint, ...args)
+          : Promise.resolve({});
+      }
+    );
+  };
+
+  const activateExtension = (overrides: { launcher?: ILauncher | null } = {}) =>
+    extension.activate(
+      appMock as unknown as JupyterFrontEnd,
+      factoryMock as unknown as IFileBrowserFactory,
+      defaultFileBrowserMock,
+      ('launcher' in overrides
+        ? overrides.launcher
+        : (launcherMock as unknown as ILauncher)) as ILauncher,
+      mainMenuMock,
+      labShellMock as unknown as ILabShell,
+      notebookTrackerMock,
+      themeManagerMock as unknown as IThemeManager,
+      settingRegistryMock as unknown as ISettingRegistry,
+      documentManagerMock
+    );
+
+  const getLeftSidePanels = () => {
+    const leftShellCalls = appMock.shell.add.mock.calls.filter(
+      call => call[1] === 'left'
+    );
+    return {
+      bqPanel: leftShellCalls[0]?.[0] as Panel | undefined,
+      dpmsPanel: leftShellCalls[1]?.[0] as Panel | undefined
+    };
+  };
+
+  const getLastOpenedMainTab = () => {
+    const calls = appMock.shell.add.mock.calls;
+    return calls[calls.length - 1][0] as MainAreaWidget;
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+    document.title = initialDocumentTitle;
     commandsMap = new Map();
-    launcherItems = [];
     currentChangedCallback = null;
     themeChangedCallback = null;
+    registeredEmitterListeners = [];
+    registeredWindowListeners = [];
 
-    (requestAPI as jest.Mock).mockImplementation(
-      (endpoint: string, init?: any) => {
-        if (endpoint === 'settings') {
-          return Promise.resolve({
-            enable_bigquery_integration: true,
-            enable_metastore_integration: true,
-            enable_cloud_storage_integration: true,
-            enable_runtime_profile_integration: true
-          });
+    const originalEmitterOn = eventEmitter.on.bind(eventEmitter);
+    jest.spyOn(eventEmitter, 'on').mockImplementation((event, listener) => {
+      registeredEmitterListeners.push({ event, listener });
+      originalEmitterOn(event, listener);
+    });
+
+    const originalAddEventListener = window.addEventListener.bind(window);
+    jest
+      .spyOn(window, 'addEventListener')
+      .mockImplementation((type, listener, options) => {
+        if (type === 'beforeunload' || type === 'load') {
+          registeredWindowListeners.push({ type, listener });
         }
-        if (endpoint === 'getGcpServiceUrls') {
-          return Promise.resolve({
-            dataproc_url: 'https://dataproc.googleapis.com',
-            compute_url: 'https://compute.googleapis.com',
-            metastore_url: 'https://metastore.googleapis.com',
-            cloudkms_url: 'https://cloudkms.googleapis.com',
-            cloudresourcemanager_url:
-              'https://cloudresourcemanager.googleapis.com',
-            datacatalog_url: 'https://datacatalog.googleapis.com',
-            storage_url: 'https://storage.googleapis.com'
-          });
-        }
-        if (endpoint.startsWith('checkResourceManager')) {
-          return Promise.resolve({ status: 'OK' });
-        }
-        if (endpoint.startsWith('jupyterlabVersion')) {
-          return Promise.resolve('0.1.0');
-        }
-        if (endpoint.startsWith('updatePlugin')) {
-          return Promise.resolve({});
-        }
-        return Promise.resolve({});
-      }
+        originalAddEventListener(type, listener, options);
+      });
+
+    (authApi as jest.Mock).mockResolvedValue(DEFAULT_CREDENTIALS);
+    (iconDisplay as jest.Mock).mockReturnValue({});
+    (
+      RuntimeService.checkDataprocApiEnabledService as jest.Mock
+    ).mockResolvedValue({ is_enabled: true });
+    (
+      BigQueryService.checkBigQueryDatasetsAPIService as jest.Mock
+    ).mockResolvedValue({ is_enabled: true });
+    (KernelAPI.listRunning as jest.Mock).mockResolvedValue([]);
+    (KernelSpecAPI.getSpecs as jest.Mock).mockResolvedValue(
+      DEFAULT_KERNEL_SPECS
     );
+
+    configureRequestAPI();
 
     appMock = {
       commands: {
@@ -267,9 +426,13 @@ describe('extension index.ts comprehensive test suite', () => {
         }),
         execute: jest.fn().mockResolvedValue({ path: 'test-doc-path' })
       },
-      restored: Promise.resolve(),
+      restored: new Promise<void>((resolve, reject) => {
+        resolveRestored = resolve;
+        rejectRestored = reject;
+      }),
       shell: {
         add: jest.fn(),
+        activateById: jest.fn(),
         currentWidget: {
           update: jest.fn()
         }
@@ -294,31 +457,25 @@ describe('extension index.ts comprehensive test suite', () => {
       }
     };
 
-    defaultFileBrowserMock = {};
-
-    launcherMock = {
-      add: jest.fn((item: any) => {
-        launcherItems.push(item);
-      })
-    };
-
-    mainMenuMock = {};
+    defaultFileBrowserMock = {} as IDefaultFileBrowser;
+    launcherMock = { add: jest.fn() };
+    mainMenuMock = {} as IMainMenu;
 
     labShellMock = {
       currentChanged: {
-        connect: jest.fn((cb: any) => {
+        connect: jest.fn(cb => {
           currentChangedCallback = cb;
         })
       }
     };
 
-    notebookTrackerMock = {};
+    notebookTrackerMock = {} as INotebookTracker;
 
     themeManagerMock = {
       theme: 'JupyterLab Light',
       isLight: jest.fn().mockReturnValue(true),
       themeChanged: {
-        connect: jest.fn((cb: any) => {
+        connect: jest.fn(cb => {
           themeChangedCallback = cb;
         })
       }
@@ -330,80 +487,136 @@ describe('extension index.ts comprehensive test suite', () => {
       })
     };
 
-    documentManagerMock = {};
+    documentManagerMock = {} as IDocumentManager;
+  });
+
+  afterEach(() => {
+    registeredEmitterListeners.splice(0).forEach(({ event, listener }) => {
+      eventEmitter.off(event, listener);
+    });
+    registeredWindowListeners.splice(0).forEach(({ type, listener }) => {
+      window.removeEventListener(type, listener);
+    });
+    document.title = initialDocumentTitle;
+    jest.restoreAllMocks();
   });
 
   describe('1. Plugin metadata and initial activation sequence', () => {
-    it('should have correct plugin properties', () => {
+    it('should export plugin metadata with PLUGIN_ID, autoStart, and optional dependencies', () => {
       expect(extension.id).toBe(PLUGIN_ID);
       expect(extension.autoStart).toBe(true);
       expect(Array.isArray(extension.optional)).toBe(true);
     });
 
-    it('should attach DataprocLoggingService and register notebook widget extension', async () => {
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
-      );
+    it('should attach DataprocLoggingService on activation', async () => {
+      await activateExtension();
 
-      expect(DataprocLoggingService.attach).toHaveBeenCalled();
+      expect(DataprocLoggingService.attach).toHaveBeenCalledTimes(1);
+    });
+
+    it('should register NotebookButtonExtension on the Notebook document registry', async () => {
+      await activateExtension();
+
       expect(appMock.docRegistry.addWidgetExtension).toHaveBeenCalledWith(
         'Notebook',
         expect.any(NotebookButtonExtension)
       );
     });
 
-    it('should handle window beforeunload event by removing notebookValue from localStorage', async () => {
+    it('should initialize notification system with app on activation', async () => {
+      await activateExtension();
+
+      expect(setupNotificationSystem).toHaveBeenCalledWith(appMock);
+    });
+
+    it('should remove notebookValue from localStorage on window beforeunload', async () => {
       localStorage.setItem('notebookValue', 'test-cluster');
 
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
-      );
+      await activateExtension();
 
       window.dispatchEvent(new Event('beforeunload'));
       expect(localStorage.getItem('notebookValue')).toBeNull();
     });
+
+    it('should run executeApiChecks after app.restored resolves when document is complete', async () => {
+      await activateExtension();
+
+      resolveRestored();
+      await flushPromises();
+
+      expect(RuntimeService.checkDataprocApiEnabledService).toHaveBeenCalled();
+      expect(
+        BigQueryService.checkBigQueryDatasetsAPIService
+      ).toHaveBeenCalled();
+      expect(requestAPI).toHaveBeenCalledWith(
+        'jupyterlabVersion?packageName=dataproc_jupyter_plugin',
+        { method: 'GET' }
+      );
+    });
+
+    it('should defer executeApiChecks until window load event when document.readyState is loading', async () => {
+      jest.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+
+      await activateExtension();
+
+      resolveRestored();
+      await flushPromises();
+
+      expect(requestAPI).not.toHaveBeenCalledWith(
+        'jupyterlabVersion?packageName=dataproc_jupyter_plugin',
+        { method: 'GET' }
+      );
+
+      window.dispatchEvent(new Event('load'));
+      await flushPromises();
+
+      expect(requestAPI).toHaveBeenCalledWith(
+        'jupyterlabVersion?packageName=dataproc_jupyter_plugin',
+        { method: 'GET' }
+      );
+    });
+
+    it('should log an error when app.restored rejects', async () => {
+      const errorSpy = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+
+      await activateExtension();
+
+      const restoreError = new Error('restoration failed');
+      rejectRestored(restoreError);
+      await flushPromises();
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        'Error during app restoration:',
+        restoreError
+      );
+    });
   });
 
   describe('2. Side panels initialization and theme switching', () => {
-    it('should initialize BigQuery and DPMS side panels when enabled in settings', async () => {
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
+    it('should add BigQuery Dataset Explorer side panel at rank 1000 when enabled', async () => {
+      await activateExtension();
+
+      expect(BigQueryWidget).toHaveBeenCalledWith(
+        appMock as unknown as JupyterLab,
         settingRegistryMock,
-        documentManagerMock
+        true,
+        themeManagerMock
       );
-
-      expect(BigQueryWidget).toHaveBeenCalled();
-      expect(dpmsWidget).toHaveBeenCalled();
-
       expect(appMock.shell.add).toHaveBeenCalledWith(
         expect.any(Panel),
         'left',
         { rank: 1000 }
+      );
+    });
+
+    it('should add DPMS side panel at rank 1001 when enabled', async () => {
+      await activateExtension();
+
+      expect(dpmsWidget).toHaveBeenCalledWith(
+        appMock as unknown as JupyterLab,
+        themeManagerMock
       );
       expect(appMock.shell.add).toHaveBeenCalledWith(
         expect.any(Panel),
@@ -412,106 +625,147 @@ describe('extension index.ts comprehensive test suite', () => {
       );
     });
 
-    it('should update side panel icons on theme change', async () => {
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
+    it('should coerce string feature flags ("true" and "1") to enable side panels', async () => {
+      configureRequestAPI({
+        settings: {
+          enable_bigquery_integration: 'true',
+          enable_metastore_integration: '1'
+        }
+      });
+
+      await activateExtension();
+
+      expect(BigQueryWidget).toHaveBeenCalled();
+      expect(dpmsWidget).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not initialize side panels when feature flags are falsy string ("false") or undefined', async () => {
+      localStorage.setItem('notebookValue', 'existing-c1/clusters');
+      configureRequestAPI({
+        settings: {
+          enable_bigquery_integration: 'false',
+          enable_metastore_integration: undefined
+        }
+      });
+
+      await activateExtension();
+
+      expect(BigQueryWidget).not.toHaveBeenCalled();
+      expect(dpmsWidget).not.toHaveBeenCalled();
+      expect(appMock.shell.add).not.toHaveBeenCalledWith(
+        expect.any(Panel),
+        'left',
+        expect.anything()
       );
+    });
 
-      expect(themeChangedCallback).toBeDefined();
+    it('should early-return from theme change handler when no side panels are initialized', async () => {
+      configureRequestAPI({
+        settings: {
+          enable_bigquery_integration: false,
+          enable_metastore_integration: false
+        }
+      });
 
-      // Trigger dark theme
+      await activateExtension();
+
+      themeManagerMock.isLight.mockClear();
+      themeChangedCallback!();
+      expect(themeManagerMock.isLight).not.toHaveBeenCalled();
+    });
+
+    it('should reload DPMS widget and dispose previous dpmsWidget when notebookValue is preset in localStorage', async () => {
+      localStorage.setItem('notebookValue', 'existing-c1/clusters');
+
+      await activateExtension();
+
+      const dpmsMock = dpmsWidget as unknown as jest.Mock;
+      expect(dpmsMock).toHaveBeenCalledTimes(2);
+      const firstInstance = dpmsMock.mock.results[0].value as Widget;
+      const secondInstance = dpmsMock.mock.results[1].value as Widget;
+      expect(firstInstance.isDisposed).toBe(true);
+      expect(secondInstance.isDisposed).toBe(false);
+    });
+
+    it('should apply dark side panel icons when switching to a dark theme', async () => {
+      await activateExtension();
+      const { bqPanel, dpmsPanel } = getLeftSidePanels();
+
       themeManagerMock.isLight.mockReturnValue(false);
       themeChangedCallback!();
 
-      // Trigger light theme
+      expect((bqPanel?.title.icon as any).name).toBe(
+        'launcher:dataset-explorer-icon-dark'
+      );
+      expect((dpmsPanel?.title.icon as any).name).toBe(
+        'launcher:dpms-icon-dark'
+      );
+    });
+
+    it('should apply light side panel icons when switching to a light theme', async () => {
+      await activateExtension();
+      const { bqPanel, dpmsPanel } = getLeftSidePanels();
+
+      themeManagerMock.isLight.mockReturnValue(false);
+      themeChangedCallback!();
+
       themeManagerMock.isLight.mockReturnValue(true);
       themeChangedCallback!();
+
+      expect((bqPanel?.title.icon as any).name).toBe(
+        'launcher:dataset-explorer-icon'
+      );
+      expect((dpmsPanel?.title.icon as any).name).toBe('launcher:dpms-icon');
+    });
+
+    it('should default to light side panel icons without calling isLight when theme is null', async () => {
+      await activateExtension();
+      const { bqPanel, dpmsPanel } = getLeftSidePanels();
+
+      themeManagerMock.isLight.mockReturnValue(false);
+      themeChangedCallback!();
+      expect((dpmsPanel?.title.icon as any).name).toBe(
+        'launcher:dpms-icon-dark'
+      );
+
+      themeManagerMock.theme = null;
+      themeManagerMock.isLight.mockClear();
+      themeChangedCallback!();
+
+      expect(themeManagerMock.isLight).not.toHaveBeenCalled();
+      expect((bqPanel?.title.icon as any).name).toBe(
+        'launcher:dataset-explorer-icon'
+      );
+      expect((dpmsPanel?.title.icon as any).name).toBe('launcher:dpms-icon');
     });
   });
 
   describe('3. Event emitter signal handlers', () => {
     it('should respond to dataprocConfigChange signal', async () => {
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
-      );
+      await activateExtension();
 
       eventEmitter.emit('dataprocConfigChange', 'config updated');
+      await flushPromises();
+
+      expect(RuntimeService.checkDataprocApiEnabledService).toHaveBeenCalled();
     });
   });
 
   describe('4. Resource Manager and JupyterLab version checks', () => {
     it('should notify error if resource manager API returns error', async () => {
-      (requestAPI as jest.Mock).mockImplementation((endpoint: string) => {
-        if (endpoint === 'settings') {
-          return Promise.resolve({
-            enable_bigquery_integration: false,
-            enable_metastore_integration: false
-          });
+      configureRequestAPI({
+        settings: {
+          enable_bigquery_integration: false,
+          enable_metastore_integration: false
+        },
+        checkResourceManager: {
+          status: 'ERROR',
+          error:
+            'API [cloudresourcemanager.googleapis.com] not enabled on project'
         }
-        if (endpoint === 'getGcpServiceUrls') {
-          return Promise.resolve({
-            dataproc_url: 'https://dataproc.googleapis.com',
-            compute_url: 'https://compute.googleapis.com',
-            metastore_url: 'https://metastore.googleapis.com',
-            cloudkms_url: 'https://cloudkms.googleapis.com',
-            cloudresourcemanager_url:
-              'https://cloudresourcemanager.googleapis.com',
-            datacatalog_url: 'https://datacatalog.googleapis.com',
-            storage_url: 'https://storage.googleapis.com'
-          });
-        }
-        if (endpoint.startsWith('checkResourceManager')) {
-          return Promise.resolve({
-            status: 'ERROR',
-            error:
-              'API [cloudresourcemanager.googleapis.com] not enabled on project'
-          });
-        }
-        if (endpoint.startsWith('jupyterlabVersion')) {
-          return Promise.resolve('0.1.0');
-        }
-        return Promise.resolve({
-          dataproc_url: 'https://dataproc.googleapis.com',
-          compute_url: 'https://compute.googleapis.com',
-          metastore_url: 'https://metastore.googleapis.com',
-          cloudkms_url: 'https://cloudkms.googleapis.com',
-          cloudresourcemanager_url:
-            'https://cloudresourcemanager.googleapis.com',
-          datacatalog_url: 'https://datacatalog.googleapis.com',
-          storage_url: 'https://storage.googleapis.com'
-        });
       });
 
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
-      );
+      await activateExtension();
 
       expect(Notification.error).toHaveBeenCalledWith(
         expect.stringContaining('Cloud Resource Manager API is not enabled'),
@@ -522,18 +776,7 @@ describe('extension index.ts comprehensive test suite', () => {
 
   describe('5. Component Commands Registration & Execution', () => {
     beforeEach(async () => {
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
-      );
+      await activateExtension();
     });
 
     it('should register and execute create-runtime-template-component command', () => {
@@ -555,11 +798,6 @@ describe('extension index.ts comprehensive test suite', () => {
       );
     });
 
-    const lastOpenedTabTitle = () => {
-      const calls = (appMock.shell.add as jest.Mock).mock.calls;
-      return calls[calls.length - 1][0].title.label;
-    };
-
     it('should register and execute create-runtime-profile-component command', () => {
       const command = commandsMap.get('create-runtime-profile-component');
       expect(command).toBeDefined();
@@ -578,7 +816,9 @@ describe('extension index.ts comprehensive test suite', () => {
         expect.any(MainAreaWidget),
         'main'
       );
-      expect(lastOpenedTabTitle()).toBe('Create a runtime profile');
+      expect(getLastOpenedMainTab().title.label).toBe(
+        'Create a runtime profile'
+      );
     });
 
     it('should open create-runtime-profile-component in edit mode for the given profile', () => {
@@ -596,7 +836,7 @@ describe('extension index.ts comprehensive test suite', () => {
         settingRegistryMock,
         profile
       );
-      expect(lastOpenedTabTitle()).toBe('Edit runtime profile');
+      expect(getLastOpenedMainTab().title.label).toBe('Edit runtime profile');
 
       // A profile without edit mode still opens the create form
       command.execute({ profile });
@@ -607,23 +847,23 @@ describe('extension index.ts comprehensive test suite', () => {
         settingRegistryMock,
         undefined
       );
-      expect(lastOpenedTabTitle()).toBe('Create a runtime profile');
+      expect(getLastOpenedMainTab().title.label).toBe(
+        'Create a runtime profile'
+      );
     });
 
     it('should show the open edit tab instead of opening a second one for the same profile', () => {
       const command = commandsMap.get('create-runtime-profile-component');
-      appMock.shell.activateById = jest.fn();
       const profile = {
         name: 'projects/test-project/locations/us-central1/sessionTemplates/sample-profile',
         jupyterSession: { displayName: 'sample-profile', kernel: 'PYTHON' }
       };
-      const shellAdd = appMock.shell.add as jest.Mock;
-      const addsBefore = shellAdd.mock.calls.length;
+      const addsBefore = appMock.shell.add.mock.calls.length;
 
       command.execute({ mode: 'edit', profile });
-      const editWidget = shellAdd.mock.calls[addsBefore][0];
+      const editWidget = appMock.shell.add.mock.calls[addsBefore][0];
       command.execute({ mode: 'edit', profile: { ...profile } });
-      expect(shellAdd.mock.calls.length).toBe(addsBefore + 1);
+      expect(appMock.shell.add.mock.calls.length).toBe(addsBefore + 1);
       expect(appMock.shell.activateById).toHaveBeenCalledWith(editWidget.id);
 
       // Another profile gets its own tab
@@ -631,12 +871,12 @@ describe('extension index.ts comprehensive test suite', () => {
         mode: 'edit',
         profile: { ...profile, name: `${profile.name}-2` }
       });
-      expect(shellAdd.mock.calls.length).toBe(addsBefore + 2);
+      expect(appMock.shell.add.mock.calls.length).toBe(addsBefore + 2);
 
       // After the tab is closed, editing opens a new one
       editWidget.dispose();
       command.execute({ mode: 'edit', profile });
-      expect(shellAdd.mock.calls.length).toBe(addsBefore + 3);
+      expect(appMock.shell.add.mock.calls.length).toBe(addsBefore + 3);
     });
 
     it('should register and execute create-cluster-component command', () => {
@@ -747,18 +987,7 @@ describe('extension index.ts comprehensive test suite', () => {
 
   describe('6. Launcher Items & Dynamic Kernels', () => {
     beforeEach(async () => {
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
-      );
+      await activateExtension();
     });
 
     it('should add BigQuery Notebooks launcher entry when bigquery is enabled', () => {
@@ -786,7 +1015,6 @@ describe('extension index.ts comprehensive test suite', () => {
         })
       );
 
-      // Test executing dynamic notebook creation command
       const sessionKernelCmd = commandsMap.get(
         'notebook:create-session-kernel'
       );
@@ -844,30 +1072,14 @@ describe('extension index.ts comprehensive test suite', () => {
 
     it('should add create-runtime-template-component to launcher when runtime profile is disabled', async () => {
       launcherMock.add.mockClear();
-      (requestAPI as jest.Mock).mockImplementation((endpoint: string) => {
-        if (endpoint === 'settings') {
-          return Promise.resolve({
-            enable_bigquery_integration: true,
-            enable_metastore_integration: true,
-            enable_cloud_storage_integration: true,
-            enable_runtime_profile_integration: false
-          });
+      configureRequestAPI({
+        settings: {
+          ...DEFAULT_SETTINGS,
+          enable_runtime_profile_integration: false
         }
-        return Promise.resolve({});
       });
 
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
-      );
+      await activateExtension();
 
       expect(launcherMock.add).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -895,18 +1107,7 @@ describe('extension index.ts comprehensive test suite', () => {
 
   describe('7. LabShell currentChanged and titleChanged lifecycle', () => {
     it('should handle tab switches and title changes for NotebookPanel', async () => {
-      await (extension.activate as any)(
-        appMock,
-        factoryMock,
-        defaultFileBrowserMock,
-        launcherMock,
-        mainMenuMock,
-        labShellMock,
-        notebookTrackerMock,
-        themeManagerMock,
-        settingRegistryMock,
-        documentManagerMock
-      );
+      await activateExtension();
 
       expect(currentChangedCallback).toBeDefined();
 
@@ -941,7 +1142,6 @@ describe('extension index.ts comprehensive test suite', () => {
       });
       mockNotebookPanel.title.owner = mockNotebookPanel;
 
-      // Simulate tab switch to NotebookPanel
       await currentChangedCallback!(labShellMock, {
         oldValue: null,
         newValue: mockNotebookPanel
@@ -950,12 +1150,10 @@ describe('extension index.ts comprehensive test suite', () => {
       expect(titleChangedConnectMock).toHaveBeenCalled();
       expect(mockNotebookPanel.toolbar.update).toHaveBeenCalled();
 
-      // Trigger title changed handler
       const titleChangedHandler = titleChangedConnectMock.mock.calls[0][0];
       await titleChangedHandler(mockNotebookPanel.title);
       expect(localStorage.getItem('notebookValue')).toBe('c1/clusters');
 
-      // Simulate tab switch to Launcher widget
       const mockLauncherWidget: any = {
         title: { label: 'Launcher' }
       };
