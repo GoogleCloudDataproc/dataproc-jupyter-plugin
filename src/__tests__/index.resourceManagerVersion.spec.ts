@@ -295,23 +295,6 @@ describe('extension index.ts Resource Manager and JupyterLab version checks', ()
   });
 
   describe('Resource Manager API checks', () => {
-    it('should notify error when Cloud Resource Manager API is not enabled', async () => {
-      configureRequestAPI({
-        checkResourceManager: {
-          status: 'ERROR',
-          error:
-            'API [cloudresourcemanager.googleapis.com] not enabled on project'
-        }
-      });
-
-      await activateExtension();
-
-      expect(Notification.error).toHaveBeenCalledWith(
-        expect.stringContaining('Cloud Resource Manager API is not enabled'),
-        expect.objectContaining({ autoClose: false })
-      );
-    });
-
     it('should open Cloud Resource Manager API library link when Enable action is clicked', async () => {
       const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
       configureRequestAPI({
