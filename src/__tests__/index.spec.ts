@@ -240,6 +240,11 @@ const DEFAULT_KERNEL_SPECS = {
   }
 };
 
+const SAMPLE_RUNTIME_PROFILE = {
+  name: 'projects/test-project/locations/us-central1/sessionTemplates/sample-profile',
+  jupyterSession: { displayName: 'sample-profile', kernel: 'PYTHON' }
+};
+
 interface IMockRequestApiOverrides {
   settings?: Record<string, unknown>;
   checkResourceManager?:
@@ -769,7 +774,7 @@ describe('extension index.ts comprehensive test suite', () => {
 
       expect(Notification.error).toHaveBeenCalledWith(
         expect.stringContaining('Cloud Resource Manager API is not enabled'),
-        expect.any(Object)
+        expect.objectContaining({ autoClose: false })
       );
     });
   });
@@ -821,25 +826,26 @@ describe('extension index.ts comprehensive test suite', () => {
       );
     });
 
-    it('should open create-runtime-profile-component in edit mode for the given profile', () => {
+    it('should open create-runtime-profile-component in edit mode when mode is edit', () => {
       const command = commandsMap.get('create-runtime-profile-component');
-      const profile = {
-        name: 'projects/test-project/locations/us-central1/sessionTemplates/sample-profile',
-        jupyterSession: { displayName: 'sample-profile', kernel: 'PYTHON' }
-      };
 
-      command.execute({ mode: 'edit', profile });
+      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
+
       expect(CreateRuntimeProfile).toHaveBeenLastCalledWith(
         appMock,
         launcherMock,
         themeManagerMock,
         settingRegistryMock,
-        profile
+        SAMPLE_RUNTIME_PROFILE
       );
       expect(getLastOpenedMainTab().title.label).toBe('Edit runtime profile');
+    });
 
-      // A profile without edit mode still opens the create form
-      command.execute({ profile });
+    it('should open create-runtime-profile-component in create mode when profile is passed without edit mode', () => {
+      const command = commandsMap.get('create-runtime-profile-component');
+
+      command.execute({ profile: SAMPLE_RUNTIME_PROFILE });
+
       expect(CreateRuntimeProfile).toHaveBeenLastCalledWith(
         appMock,
         launcherMock,
@@ -852,31 +858,46 @@ describe('extension index.ts comprehensive test suite', () => {
       );
     });
 
-    it('should show the open edit tab instead of opening a second one for the same profile', () => {
+    it('should activate existing edit tab instead of opening a duplicate for the same profile', () => {
       const command = commandsMap.get('create-runtime-profile-component');
-      const profile = {
-        name: 'projects/test-project/locations/us-central1/sessionTemplates/sample-profile',
-        jupyterSession: { displayName: 'sample-profile', kernel: 'PYTHON' }
-      };
       const addsBefore = appMock.shell.add.mock.calls.length;
 
-      command.execute({ mode: 'edit', profile });
+      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
       const editWidget = appMock.shell.add.mock.calls[addsBefore][0];
-      command.execute({ mode: 'edit', profile: { ...profile } });
-      expect(appMock.shell.add.mock.calls.length).toBe(addsBefore + 1);
-      expect(appMock.shell.activateById).toHaveBeenCalledWith(editWidget.id);
 
-      // Another profile gets its own tab
+      command.execute({ mode: 'edit', profile: { ...SAMPLE_RUNTIME_PROFILE } });
+
+      expect(appMock.shell.add).toHaveBeenCalledTimes(addsBefore + 1);
+      expect(appMock.shell.activateById).toHaveBeenCalledWith(editWidget.id);
+    });
+
+    it('should open a separate edit tab for a different runtime profile', () => {
+      const command = commandsMap.get('create-runtime-profile-component');
+      const addsBefore = appMock.shell.add.mock.calls.length;
+
+      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
       command.execute({
         mode: 'edit',
-        profile: { ...profile, name: `${profile.name}-2` }
+        profile: {
+          ...SAMPLE_RUNTIME_PROFILE,
+          name: `${SAMPLE_RUNTIME_PROFILE.name}-2`
+        }
       });
-      expect(appMock.shell.add.mock.calls.length).toBe(addsBefore + 2);
 
-      // After the tab is closed, editing opens a new one
+      expect(appMock.shell.add).toHaveBeenCalledTimes(addsBefore + 2);
+    });
+
+    it('should open a new edit tab after a previously opened edit tab is disposed', () => {
+      const command = commandsMap.get('create-runtime-profile-component');
+      const addsBefore = appMock.shell.add.mock.calls.length;
+
+      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
+      const editWidget = appMock.shell.add.mock.calls[addsBefore][0];
       editWidget.dispose();
-      command.execute({ mode: 'edit', profile });
-      expect(appMock.shell.add.mock.calls.length).toBe(addsBefore + 3);
+
+      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
+
+      expect(appMock.shell.add).toHaveBeenCalledTimes(addsBefore + 2);
     });
 
     it('should register and execute create-cluster-component command', () => {
@@ -986,11 +1007,9 @@ describe('extension index.ts comprehensive test suite', () => {
   });
 
   describe('6. Launcher Items & Dynamic Kernels', () => {
-    beforeEach(async () => {
+    it('should add BigQuery Notebooks launcher entry when bigquery is enabled', async () => {
       await activateExtension();
-    });
 
-    it('should add BigQuery Notebooks launcher entry when bigquery is enabled', () => {
       expect(launcherMock.add).toHaveBeenCalledWith(
         expect.objectContaining({
           command: 'create-bigquery-notebook-component',
@@ -1001,6 +1020,8 @@ describe('extension index.ts comprehensive test suite', () => {
     });
 
     it('should add serverless and cluster notebook kernel commands to launcher', async () => {
+      await activateExtension();
+
       expect(launcherMock.add).toHaveBeenCalledWith(
         expect.objectContaining({
           command: 'notebook:create-session-kernel',
@@ -1014,6 +1035,10 @@ describe('extension index.ts comprehensive test suite', () => {
           category: 'Dataproc Cluster Notebooks'
         })
       );
+    });
+
+    it('should execute dynamic serverless notebook kernel command to create and open a notebook', async () => {
+      await activateExtension();
 
       const sessionKernelCmd = commandsMap.get(
         'notebook:create-session-kernel'
@@ -1023,22 +1048,22 @@ describe('extension index.ts comprehensive test suite', () => {
 
       expect(appMock.commands.execute).toHaveBeenCalledWith(
         'docmanager:new-untitled',
-        expect.objectContaining({
+        {
           type: 'notebook',
+          path: '',
           kernel: { name: 'session-kernel' }
-        })
+        }
       );
-      expect(appMock.commands.execute).toHaveBeenCalledWith(
-        'docmanager:open',
-        expect.objectContaining({
-          kernel: { name: 'session-kernel' },
-          path: 'test-doc-path',
-          factory: 'notebook'
-        })
-      );
+      expect(appMock.commands.execute).toHaveBeenCalledWith('docmanager:open', {
+        kernel: { name: 'session-kernel' },
+        path: 'test-doc-path',
+        factory: 'notebook'
+      });
     });
 
-    it('should add static commands to launcher with correct categories and ranks', () => {
+    it('should add static commands to launcher with correct categories and ranks', async () => {
+      await activateExtension();
+
       expect(launcherMock.add).toHaveBeenCalledWith(
         expect.objectContaining({
           command: 'create-runtime-profile-component',
@@ -1071,7 +1096,6 @@ describe('extension index.ts comprehensive test suite', () => {
     });
 
     it('should add create-runtime-template-component to launcher when runtime profile is disabled', async () => {
-      launcherMock.add.mockClear();
       configureRequestAPI({
         settings: {
           ...DEFAULT_SETTINGS,
@@ -1094,7 +1118,9 @@ describe('extension index.ts comprehensive test suite', () => {
       );
     });
 
-    it('should execute apputils:notify on extension load', () => {
+    it('should execute apputils:notify on extension load', async () => {
+      await activateExtension();
+
       expect(appMock.commands.execute).toHaveBeenCalledWith(
         'apputils:notify',
         expect.objectContaining({
@@ -1106,22 +1132,18 @@ describe('extension index.ts comprehensive test suite', () => {
   });
 
   describe('7. LabShell currentChanged and titleChanged lifecycle', () => {
-    it('should handle tab switches and title changes for NotebookPanel', async () => {
-      await activateExtension();
+    const activateNotebookPanel = async (label: string, kernelName: string) => {
+      const titleChangedConnect = jest.fn();
+      const titleChangedDisconnect = jest.fn();
 
-      expect(currentChangedCallback).toBeDefined();
-
-      const titleChangedConnectMock = jest.fn();
-      const titleChangedDisconnectMock = jest.fn();
-
-      const mockNotebookPanel = Object.create(NotebookPanel.prototype, {
+      const panel = Object.create(NotebookPanel.prototype, {
         title: {
           value: {
-            label: 'test.ipynb',
+            label,
             owner: null,
             changed: {
-              connect: titleChangedConnectMock,
-              disconnect: titleChangedDisconnectMock
+              connect: titleChangedConnect,
+              disconnect: titleChangedDisconnect
             }
           }
         },
@@ -1134,35 +1156,69 @@ describe('extension index.ts comprehensive test suite', () => {
           value: {
             session: {
               kernel: {
-                name: 'cluster-kernel'
+                name: kernelName
               }
             }
           }
         }
       });
-      mockNotebookPanel.title.owner = mockNotebookPanel;
+      panel.title.owner = panel;
 
       await currentChangedCallback!(labShellMock, {
         oldValue: null,
-        newValue: mockNotebookPanel
+        newValue: panel
       });
 
-      expect(titleChangedConnectMock).toHaveBeenCalled();
-      expect(mockNotebookPanel.toolbar.update).toHaveBeenCalled();
+      const onTitleChanged = titleChangedConnect.mock.calls[0][0] as (
+        title: any
+      ) => Promise<void>;
 
-      const titleChangedHandler = titleChangedConnectMock.mock.calls[0][0];
-      await titleChangedHandler(mockNotebookPanel.title);
-      expect(localStorage.getItem('notebookValue')).toBe('c1/clusters');
-
-      const mockLauncherWidget: any = {
-        title: { label: 'Launcher' }
+      return {
+        panel,
+        onTitleChanged,
+        titleChangedConnect,
+        titleChangedDisconnect
       };
+    };
+
+    it('should connect title listener and update toolbar when switching to a NotebookPanel', async () => {
+      await activateExtension();
+      expect(currentChangedCallback).toBeDefined();
+
+      const { panel, titleChangedConnect } = await activateNotebookPanel(
+        'test.ipynb',
+        'cluster-kernel'
+      );
+
+      expect(titleChangedConnect).toHaveBeenCalledTimes(1);
+      expect(panel.toolbar.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('should update notebookValue and document.title for a cluster kernel notebook', async () => {
+      await activateExtension();
+      const { panel, onTitleChanged } = await activateNotebookPanel(
+        'test.ipynb',
+        'cluster-kernel'
+      );
+
+      await onTitleChanged(panel.title);
+
+      expect(localStorage.getItem('notebookValue')).toBe('c1/clusters');
+      expect(document.title).toBe('test.ipynb');
+    });
+
+    it('should disconnect title listener and stash oldNotebookValue when switching from a notebook to Launcher', async () => {
+      await activateExtension();
+      const { panel, onTitleChanged, titleChangedDisconnect } =
+        await activateNotebookPanel('test.ipynb', 'cluster-kernel');
+      await onTitleChanged(panel.title);
+
       await currentChangedCallback!(labShellMock, {
-        oldValue: mockNotebookPanel,
-        newValue: mockLauncherWidget
+        oldValue: panel,
+        newValue: { title: { label: 'Launcher' } }
       });
 
-      expect(titleChangedDisconnectMock).toHaveBeenCalled();
+      expect(titleChangedDisconnect).toHaveBeenCalledTimes(1);
       expect(localStorage.getItem('oldNotebookValue')).toBe('c1/clusters');
       expect(localStorage.getItem('notebookValue')).toBeNull();
     });
