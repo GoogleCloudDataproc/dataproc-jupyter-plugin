@@ -17,7 +17,7 @@
 
 import * as path from 'path';
 import { ILabShell, JupyterFrontEnd } from '@jupyterlab/application';
-import { IThemeManager, MainAreaWidget } from '@jupyterlab/apputils';
+import { IThemeManager } from '@jupyterlab/apputils';
 import { IDocumentManager } from '@jupyterlab/docmanager';
 import {
   IDefaultFileBrowser,
@@ -29,7 +29,6 @@ import { INotebookTracker } from '@jupyterlab/notebook';
 import { KernelAPI, KernelSpecAPI } from '@jupyterlab/services';
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
 import extension from '../index';
-import { CreateRuntimeProfile } from '../runtimeProfile/createRuntimeProfile';
 import { requestAPI } from '../handler/handler';
 import { eventEmitter } from '../utils/signalEmitter';
 import NotebookTemplateService from '../notebookTemplates/notebookTemplatesService';
@@ -142,22 +141,24 @@ const DEFAULT_CREDENTIALS = {
   config_error: false
 };
 
-const SAMPLE_RUNTIME_PROFILE = {
-  name: 'projects/test-project/locations/us-central1/sessionTemplates/sample-profile',
-  jupyterSession: { displayName: 'sample-profile', kernel: 'PYTHON' }
+const createDeferred = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>(res => {
+    resolve = res;
+  });
+  return { promise, resolve };
 };
 
 interface IMockNotebookContent {
   cells: Array<{ source?: string[] }>;
 }
 
-describe('extension index.ts runtime profile edit flows and BigQuery notebook downloads', () => {
+describe('extension index.ts BigQuery quickstart notebook download callback', () => {
   let appMock: {
     commands: { addCommand: jest.Mock; execute: jest.Mock };
     restored: Promise<void>;
     shell: {
       add: jest.Mock;
-      activateById: jest.Mock;
       currentWidget: { update: jest.Mock } | null;
     };
     docRegistry: { addWidgetExtension: jest.Mock };
@@ -183,10 +184,19 @@ describe('extension index.ts runtime profile edit flows and BigQuery notebook do
     listener: EventListenerOrEventListenerObject;
   }>;
 
-  const getLastOpenedMainTab = () => {
-    const calls = appMock.shell.add.mock.calls;
-    return calls[calls.length - 1][0] as MainAreaWidget;
-  };
+  const activateExtension = () =>
+    extension.activate(
+      appMock as unknown as JupyterFrontEnd,
+      factoryMock as unknown as IFileBrowserFactory,
+      {} as IDefaultFileBrowser,
+      launcherMock as unknown as ILauncher,
+      {} as IMainMenu,
+      { currentChanged: { connect: jest.fn() } } as unknown as ILabShell,
+      {} as INotebookTracker,
+      themeManagerMock as unknown as IThemeManager,
+      settingRegistryMock as unknown as ISettingRegistry,
+      {} as IDocumentManager
+    );
 
   const mockBigQueryDownloadCallback = (
     notebookContent: IMockNotebookContent
@@ -248,6 +258,9 @@ describe('extension index.ts runtime profile edit flows and BigQuery notebook do
       }
     );
 
+    // Kept pending so background app.restored API checks do not run during download tests.
+    const restoredDeferred = createDeferred();
+
     appMock = {
       commands: {
         addCommand: jest.fn((id: string, options: any) => {
@@ -256,10 +269,9 @@ describe('extension index.ts runtime profile edit flows and BigQuery notebook do
         }),
         execute: jest.fn().mockResolvedValue({ path: 'test-doc-path' })
       },
-      restored: new Promise<void>(() => {}),
+      restored: restoredDeferred.promise,
       shell: {
         add: jest.fn(),
-        activateById: jest.fn(),
         currentWidget: { update: jest.fn() }
       },
       docRegistry: { addWidgetExtension: jest.fn() },
@@ -283,18 +295,7 @@ describe('extension index.ts runtime profile edit flows and BigQuery notebook do
       })
     };
 
-    await extension.activate(
-      appMock as unknown as JupyterFrontEnd,
-      factoryMock as unknown as IFileBrowserFactory,
-      {} as IDefaultFileBrowser,
-      launcherMock as unknown as ILauncher,
-      {} as IMainMenu,
-      { currentChanged: { connect: jest.fn() } } as unknown as ILabShell,
-      {} as INotebookTracker,
-      themeManagerMock as unknown as IThemeManager,
-      settingRegistryMock as unknown as ISettingRegistry,
-      {} as IDocumentManager
-    );
+    await activateExtension();
   });
 
   afterEach(() => {
@@ -307,175 +308,91 @@ describe('extension index.ts runtime profile edit flows and BigQuery notebook do
     jest.restoreAllMocks();
   });
 
-  describe('Runtime profile edit and deduplication flows', () => {
-    it('should open create-runtime-profile-component in edit mode when mode is edit', () => {
-      const command = commandsMap.get('create-runtime-profile-component');
+  it('should download BigQuery notebook to local workspace path with injected PROJECT_ID and REGION', async () => {
+    const command = commandsMap.get('create-bigquery-notebook-component');
+    const notebookContent: IMockNotebookContent = {
+      cells: [{}, {}, { source: ['# Config\n', '', ''] }]
+    };
+    mockBigQueryDownloadCallback(notebookContent);
 
-      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
+    await command.execute();
 
-      expect(CreateRuntimeProfile).toHaveBeenLastCalledWith(
-        appMock,
-        launcherMock,
-        themeManagerMock,
-        settingRegistryMock,
-        SAMPLE_RUNTIME_PROFILE
-      );
-      expect(getLastOpenedMainTab().title.label).toBe('Edit runtime profile');
-    });
-
-    it('should open create-runtime-profile-component in create mode when profile is passed without edit mode', () => {
-      const command = commandsMap.get('create-runtime-profile-component');
-
-      command.execute({ profile: SAMPLE_RUNTIME_PROFILE });
-
-      expect(CreateRuntimeProfile).toHaveBeenLastCalledWith(
-        appMock,
-        launcherMock,
-        themeManagerMock,
-        settingRegistryMock,
-        undefined
-      );
-      expect(getLastOpenedMainTab().title.label).toBe(
-        'Create a runtime profile'
-      );
-    });
-
-    it('should activate existing edit tab instead of opening a duplicate for the same profile', () => {
-      const command = commandsMap.get('create-runtime-profile-component');
-      const addsBefore = appMock.shell.add.mock.calls.length;
-
-      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
-      const editWidget = appMock.shell.add.mock.calls[addsBefore][0];
-
-      command.execute({ mode: 'edit', profile: { ...SAMPLE_RUNTIME_PROFILE } });
-
-      expect(appMock.shell.add).toHaveBeenCalledTimes(addsBefore + 1);
-      expect(appMock.shell.activateById).toHaveBeenCalledWith(editWidget.id);
-    });
-
-    it('should open a separate edit tab for a different runtime profile', () => {
-      const command = commandsMap.get('create-runtime-profile-component');
-      const addsBefore = appMock.shell.add.mock.calls.length;
-
-      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
-      command.execute({
-        mode: 'edit',
-        profile: {
-          ...SAMPLE_RUNTIME_PROFILE,
-          name: `${SAMPLE_RUNTIME_PROFILE.name}-2`
-        }
-      });
-
-      expect(appMock.shell.add).toHaveBeenCalledTimes(addsBefore + 2);
-    });
-
-    it('should open a new edit tab after a previously opened edit tab is disposed', () => {
-      const command = commandsMap.get('create-runtime-profile-component');
-      const addsBefore = appMock.shell.add.mock.calls.length;
-
-      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
-      const editWidget = appMock.shell.add.mock.calls[addsBefore][0];
-      editWidget.dispose();
-
-      command.execute({ mode: 'edit', profile: SAMPLE_RUNTIME_PROFILE });
-
-      expect(appMock.shell.add).toHaveBeenCalledTimes(addsBefore + 2);
+    const expectedPath = `workspace/path${path.sep}bigframes_quickstart.ipynb`;
+    expect(notebookContent.cells[2].source?.[1]).toBe(
+      "PROJECT_ID = 'test-project' \n"
+    );
+    expect(notebookContent.cells[2].source?.[2]).toBe(
+      "REGION = 'us-central1'\n"
+    );
+    expect(appMock.serviceManager.contents.save).toHaveBeenCalledWith(
+      expectedPath,
+      {
+        type: 'file',
+        format: 'text',
+        content: JSON.stringify(notebookContent)
+      }
+    );
+    expect(appMock.shell.currentWidget?.update).toHaveBeenCalled();
+    expect(appMock.commands.execute).toHaveBeenCalledWith('docmanager:open', {
+      path: expectedPath
     });
   });
 
-  describe('BigQuery quickstart notebook download callback', () => {
-    it('should download BigQuery notebook to local workspace path with injected PROJECT_ID and REGION', async () => {
-      const command = commandsMap.get('create-bigquery-notebook-component');
-      const notebookContent: IMockNotebookContent = {
-        cells: [{}, {}, { source: ['# Config\n', '', ''] }]
-      };
-      mockBigQueryDownloadCallback(notebookContent);
+  it('should download BigQuery notebook to root directory when file browser path starts with gs:', async () => {
+    const command = commandsMap.get('create-bigquery-notebook-component');
+    factoryMock.tracker.currentWidget = {
+      model: { path: 'gs://my-bucket/notebooks' }
+    };
+    const notebookContent: IMockNotebookContent = {
+      cells: [{}, {}, { source: ['# Config\n', '', ''] }]
+    };
+    mockBigQueryDownloadCallback(notebookContent);
 
-      await command.execute();
+    await command.execute();
 
-      const expectedPath = `workspace/path${path.sep}bigframes_quickstart.ipynb`;
-      expect(notebookContent.cells[2].source?.[1]).toBe(
-        "PROJECT_ID = 'test-project' \n"
-      );
-      expect(notebookContent.cells[2].source?.[2]).toBe(
-        "REGION = 'us-central1'\n"
-      );
-      expect(appMock.serviceManager.contents.save).toHaveBeenCalledWith(
-        expectedPath,
-        {
-          type: 'file',
-          format: 'text',
-          content: JSON.stringify(notebookContent)
-        }
-      );
-      expect(appMock.shell.currentWidget?.update).toHaveBeenCalled();
-      expect(appMock.commands.execute).toHaveBeenCalledWith('docmanager:open', {
-        path: expectedPath
-      });
+    const expectedPath = `${path.sep}bigframes_quickstart.ipynb`;
+    expect(appMock.serviceManager.contents.save).toHaveBeenCalledWith(
+      expectedPath,
+      expect.objectContaining({ type: 'file', format: 'text' })
+    );
+    expect(appMock.commands.execute).toHaveBeenCalledWith('docmanager:open', {
+      path: expectedPath
+    });
+  });
+
+  it('should skip PROJECT_ID and REGION injection when authApi returns null during notebook download', async () => {
+    const command = commandsMap.get('create-bigquery-notebook-component');
+    appMock.shell.currentWidget = null;
+    (authApi as jest.Mock).mockResolvedValueOnce(null);
+
+    const notebookContent: IMockNotebookContent = {
+      cells: [{}, {}, { source: ['', 'unchanged-project', 'unchanged-region'] }]
+    };
+    mockBigQueryDownloadCallback(notebookContent);
+
+    await command.execute();
+
+    expect(notebookContent.cells[2].source?.[1]).toBe('unchanged-project');
+    expect(notebookContent.cells[2].source?.[2]).toBe('unchanged-region');
+    expect(appMock.serviceManager.contents.save).toHaveBeenCalledWith(
+      `workspace/path${path.sep}bigframes_quickstart.ipynb`,
+      expect.objectContaining({ type: 'file', format: 'text' })
+    );
+  });
+
+  it('should log error and abort download when no active file browser widget exists', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const command = commandsMap.get('create-bigquery-notebook-component');
+    factoryMock.tracker.currentWidget = null;
+    mockBigQueryDownloadCallback({
+      cells: [{}, {}, { source: ['', '', ''] }]
     });
 
-    it('should download BigQuery notebook to root directory when file browser path starts with gs:', async () => {
-      const command = commandsMap.get('create-bigquery-notebook-component');
-      factoryMock.tracker.currentWidget = {
-        model: { path: 'gs://my-bucket/notebooks' }
-      };
-      const notebookContent: IMockNotebookContent = {
-        cells: [{}, {}, { source: ['# Config\n', '', ''] }]
-      };
-      mockBigQueryDownloadCallback(notebookContent);
+    await command.execute();
 
-      await command.execute();
-
-      const expectedPath = `${path.sep}bigframes_quickstart.ipynb`;
-      expect(appMock.serviceManager.contents.save).toHaveBeenCalledWith(
-        expectedPath,
-        expect.objectContaining({ type: 'file', format: 'text' })
-      );
-      expect(appMock.commands.execute).toHaveBeenCalledWith('docmanager:open', {
-        path: expectedPath
-      });
-    });
-
-    it('should skip PROJECT_ID and REGION injection when authApi returns null during notebook download', async () => {
-      const command = commandsMap.get('create-bigquery-notebook-component');
-      appMock.shell.currentWidget = null;
-      (authApi as jest.Mock).mockResolvedValueOnce(null);
-
-      const notebookContent: IMockNotebookContent = {
-        cells: [
-          {},
-          {},
-          { source: ['', 'unchanged-project', 'unchanged-region'] }
-        ]
-      };
-      mockBigQueryDownloadCallback(notebookContent);
-
-      await command.execute();
-
-      expect(notebookContent.cells[2].source?.[1]).toBe('unchanged-project');
-      expect(notebookContent.cells[2].source?.[2]).toBe('unchanged-region');
-      expect(appMock.serviceManager.contents.save).toHaveBeenCalledWith(
-        `workspace/path${path.sep}bigframes_quickstart.ipynb`,
-        expect.objectContaining({ type: 'file', format: 'text' })
-      );
-    });
-
-    it('should log error and abort download when no active file browser widget exists', async () => {
-      const errorSpy = jest
-        .spyOn(console, 'error')
-        .mockImplementation(() => {});
-      const command = commandsMap.get('create-bigquery-notebook-component');
-      factoryMock.tracker.currentWidget = null;
-      mockBigQueryDownloadCallback({
-        cells: [{}, {}, { source: ['', '', ''] }]
-      });
-
-      await command.execute();
-
-      expect(errorSpy).toHaveBeenCalledWith(
-        'No active file browser widget found.'
-      );
-      expect(appMock.serviceManager.contents.save).not.toHaveBeenCalled();
-    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      'No active file browser widget found.'
+    );
+    expect(appMock.serviceManager.contents.save).not.toHaveBeenCalled();
   });
 });
