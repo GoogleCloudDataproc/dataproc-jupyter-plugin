@@ -220,18 +220,25 @@ describe('BatchService batch APIs', () => {
     });
 
     it.each([
-      [404, [[true]]],
-      [500, []]
-    ])('notifies API error %i (error view calls: %j)', async (code, calls) => {
-      const body = { error: { code, message: 'Batch lookup failed' } };
-      respondWith(body);
-      await getDetails();
-      expect(setErrorView.mock.calls).toEqual(calls);
-      expect(setBatchInfoResponse).toHaveBeenCalledWith(body);
-      expect(setLabelDetail).not.toHaveBeenCalled();
-      expect(setIsLoading).toHaveBeenCalledWith(false);
-      expectToast('Batch lookup failed');
-    });
+      [404, true],
+      [500, false]
+    ])(
+      'notifies API error %i (shows error view: %s)',
+      async (code, showsErrorView) => {
+        const body = { error: { code, message: 'Batch lookup failed' } };
+        respondWith(body);
+        await getDetails();
+        if (showsErrorView) {
+          expect(setErrorView).toHaveBeenCalledWith(true);
+        } else {
+          expect(setErrorView).not.toHaveBeenCalled();
+        }
+        expect(setBatchInfoResponse).toHaveBeenCalledWith(body);
+        expect(setLabelDetail).not.toHaveBeenCalled();
+        expect(setIsLoading).toHaveBeenCalledWith(false);
+        expectToast('Batch lookup failed');
+      }
+    );
   });
 
   describe('listBatchAPIService', () => {
@@ -241,6 +248,7 @@ describe('BatchService batch APIs', () => {
       const batches = [rawBatch('b1'), rawBatch('b2', 'sparkBatch')];
       respondWith({ batches });
       await listBatches();
+      // TODO: drop the extra '&' once the typo in batchService.tsx is fixed.
       expect(mockLoggedFetch).toHaveBeenCalledWith(
         `${BATCHES_URL}?orderBy=create_time desc&&pageSize=50&pageToken=`,
         { headers: HEADERS }
@@ -259,7 +267,10 @@ describe('BatchService batch APIs', () => {
     it('requests the page of the last token and appends the next token', async () => {
       respondWith({ batches: [rawBatch('b3')], nextPageToken: 't3' });
       await listBatches(['t1', 't2'], [{ batchID: 'b0' }]);
-      expect(mockLoggedFetch.mock.calls[0][0]).toMatch(/&pageToken=t2$/);
+      expect(mockLoggedFetch).toHaveBeenCalledWith(
+        expect.stringMatching(/&pageToken=t2$/),
+        expect.any(Object)
+      );
       expect(setBatchesList).toHaveBeenCalledWith([
         { batchID: 'b0' },
         tableRow('b3', 'PySpark')
@@ -386,6 +397,9 @@ describe('BatchService batch APIs', () => {
       ['a null', null],
       ['an empty', {}]
     ])('reports %s error payload as a failed submission', async (_, body) => {
+      // Documents current behaviour: the source reads errorResponse.error.message
+      // without a null check, so it throws a TypeError that the catch reports.
+      // TODO: update once batchService.tsx handles empty error payloads.
       respondWith(body, false);
       await submitBatch();
       expect(setError).not.toHaveBeenCalled();
