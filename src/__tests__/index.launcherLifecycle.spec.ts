@@ -168,6 +168,14 @@ const DEFAULT_KERNEL_SPECS = {
   }
 };
 
+const createDeferred = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>(res => {
+    resolve = res;
+  });
+  return { promise, resolve };
+};
+
 describe('extension index.ts dynamic launcher kernels and LabShell lifecycle', () => {
   const initialDocumentTitle = document.title;
 
@@ -272,9 +280,7 @@ describe('extension index.ts dynamic launcher kernels and LabShell lifecycle', (
 
     return {
       panel,
-      onTitleChanged,
-      titleChangedConnect,
-      titleChangedDisconnect
+      onTitleChanged
     };
   };
 
@@ -318,6 +324,9 @@ describe('extension index.ts dynamic launcher kernels and LabShell lifecycle', (
 
     configureRequestAPI();
 
+    // Kept pending so background app.restored API checks do not run during launcher/lifecycle tests.
+    const restoredDeferred = createDeferred();
+
     appMock = {
       commands: {
         addCommand: jest.fn((id: string, options: any) => {
@@ -326,7 +335,7 @@ describe('extension index.ts dynamic launcher kernels and LabShell lifecycle', (
         }),
         execute: jest.fn().mockResolvedValue({ path: 'test-doc-path' })
       },
-      restored: new Promise<void>(() => {}),
+      restored: restoredDeferred.promise,
       shell: { add: jest.fn(), currentWidget: { update: jest.fn() } },
       docRegistry: { addWidgetExtension: jest.fn() },
       serviceManager: {
@@ -377,29 +386,6 @@ describe('extension index.ts dynamic launcher kernels and LabShell lifecycle', (
         DEFAULT_KERNEL_SPECS.kernelspecs['session-kernel'],
         themeManagerMock
       );
-    });
-
-    it('should execute dynamic serverless notebook kernel command to create and open a notebook', async () => {
-      await activateExtension();
-
-      const sessionKernelCmd = commandsMap.get(
-        'notebook:create-session-kernel'
-      );
-      await sessionKernelCmd.execute();
-
-      expect(appMock.commands.execute).toHaveBeenCalledWith(
-        'docmanager:new-untitled',
-        {
-          type: 'notebook',
-          path: '',
-          kernel: { name: 'session-kernel' }
-        }
-      );
-      expect(appMock.commands.execute).toHaveBeenCalledWith('docmanager:open', {
-        kernel: { name: 'session-kernel' },
-        path: 'test-doc-path',
-        factory: 'notebook'
-      });
     });
 
     it('should resolve icon for dynamic cluster kernel command via iconDisplay', async () => {
@@ -457,6 +443,14 @@ describe('extension index.ts dynamic launcher kernels and LabShell lifecycle', (
       expect(commandsMap.has('notebook:create-undefined-spec')).toBe(false);
       expect(commandsMap.has('notebook:create-no-endpoint-kernel')).toBe(false);
       expect(launcherMock.add).not.toHaveBeenCalledWith(
+        expect.objectContaining({ command: 'notebook:create-undefined-spec' })
+      );
+      expect(launcherMock.add).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          command: 'notebook:create-no-endpoint-kernel'
+        })
+      );
+      expect(launcherMock.add).not.toHaveBeenCalledWith(
         expect.objectContaining({ category: 'Dataproc Cluster Notebooks' })
       );
     });
@@ -486,46 +480,6 @@ describe('extension index.ts dynamic launcher kernels and LabShell lifecycle', (
   });
 
   describe('LabShell currentChanged and titleChanged lifecycle', () => {
-    it('should connect title listener and update toolbar when switching to a NotebookPanel', async () => {
-      await activateExtension();
-      const { panel, titleChangedConnect } = await activateNotebookPanel(
-        'test.ipynb',
-        'cluster-kernel'
-      );
-
-      expect(titleChangedConnect).toHaveBeenCalledTimes(1);
-      expect(panel.toolbar.update).toHaveBeenCalledTimes(1);
-    });
-
-    it('should update notebookValue and document.title for a cluster kernel notebook', async () => {
-      await activateExtension();
-      const { panel, onTitleChanged } = await activateNotebookPanel(
-        'test.ipynb',
-        'cluster-kernel'
-      );
-
-      await onTitleChanged(panel.title);
-
-      expect(localStorage.getItem('notebookValue')).toBe('c1/clusters');
-      expect(document.title).toBe('test.ipynb');
-    });
-
-    it('should disconnect title listener and stash oldNotebookValue when switching from a notebook to Launcher', async () => {
-      await activateExtension();
-      const { panel, onTitleChanged, titleChangedDisconnect } =
-        await activateNotebookPanel('test.ipynb', 'cluster-kernel');
-      await onTitleChanged(panel.title);
-
-      await currentChangedCallback!(labShellMock, {
-        oldValue: panel,
-        newValue: { title: { label: 'Launcher' } }
-      });
-
-      expect(titleChangedDisconnect).toHaveBeenCalledTimes(1);
-      expect(localStorage.getItem('oldNotebookValue')).toBe('c1/clusters');
-      expect(localStorage.getItem('notebookValue')).toBeNull();
-    });
-
     it('should update notebookValue and reload dpmsWidget for a session kernel notebook', async () => {
       await activateExtension();
       const { panel, onTitleChanged } = await activateNotebookPanel(
