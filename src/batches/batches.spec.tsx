@@ -154,7 +154,7 @@ describe('Batches', () => {
       mockCheckConfig.mockImplementation(configValid);
       const widget = new Batches(mockSettingRegistry, mockApp, themeManager);
       const host = document.createElement('div');
-      document.body.appendChild(host);
+      container.appendChild(host);
 
       await act(async () => {
         Widget.attach(widget, host);
@@ -176,7 +176,6 @@ describe('Batches', () => {
         expect.any(Function),
         widget
       );
-      host.remove();
     });
   });
 
