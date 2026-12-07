@@ -427,9 +427,10 @@ describe('extension index.ts config signals and API enablement checks', () => {
     resolveRestored();
     await flushPromises();
 
+    expect(BigQueryService.checkBigQueryDatasetsAPIService).toHaveBeenCalled();
     expect(Notification.error).toHaveBeenCalledWith(
       'The Cloud Dataproc API is not enabled.',
-      expect.any(Object)
+      expect.objectContaining({ autoClose: 5000 })
     );
   });
 });
