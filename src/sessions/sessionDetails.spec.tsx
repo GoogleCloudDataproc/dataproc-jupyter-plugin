@@ -240,4 +240,26 @@ describe('SessionDetails execution identity display', () => {
     });
     expect(rows.find(r => r.label === 'Execution identity')).toBeUndefined();
   });
+
+  it('renders safely when environmentConfig is omitted in the API response', async () => {
+    const { environmentConfig: _omitted, ...sessionWithoutEnvConfig } =
+      baseSession;
+    await renderWithSession({
+      ...sessionWithoutEnvConfig,
+      runtimeConfig: {
+        version: '3.0',
+        properties: {}
+      }
+    });
+
+    const rows = getExecutionConfigRows();
+    expect(rows).toContainEqual({
+      label: 'Execution identity',
+      value: 'User account'
+    });
+    expect(rows).toContainEqual({
+      label: 'Encryption type',
+      value: 'Google-managed'
+    });
+  });
 });

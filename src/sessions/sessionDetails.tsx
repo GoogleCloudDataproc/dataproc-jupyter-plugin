@@ -114,8 +114,8 @@ function SessionDetails({
       properties: { [key: string]: string };
     };
     stateMessage: string;
-    environmentConfig: {
-      executionConfig: {
+    environmentConfig?: {
+      executionConfig?: {
         serviceAccount?: string;
         subnetworkUri?: string;
         networkUri?: string;
@@ -125,10 +125,10 @@ function SessionDetails({
           userWorkloadAuthenticationType?: string;
         };
       };
-      peripheralsConfig: {
-        metastoreService: string;
-        sparkHistoryServerConfig: {
-          dataprocCluster: string;
+      peripheralsConfig?: {
+        metastoreService?: string;
+        sparkHistoryServerConfig?: {
+          dataprocCluster?: string;
         };
       };
     };
@@ -492,7 +492,7 @@ function SessionDetails({
                   </div>
                 )}
                 {Object.entries(
-                  sessionInfo.environmentConfig.peripheralsConfig
+                  sessionInfo.environmentConfig?.peripheralsConfig || {}
                 ).map(([key, value]) => {
                   let label;
                   if (key === METASTORE_SERVICE_KEY) {
@@ -514,7 +514,7 @@ function SessionDetails({
                         <div className="session-env-details-label">{label}</div>
                         <div className="session-env-details-value">
                           {
-                            sessionInfo.environmentConfig.peripheralsConfig[
+                            sessionInfo.environmentConfig?.peripheralsConfig?.[
                               METASTORE_SERVICE_KEY
                             ]
                           }
@@ -539,8 +539,10 @@ function SessionDetails({
                           </div>
                           <div className="session-env-details-value">
                             {
-                              sessionInfo.environmentConfig.peripheralsConfig
-                                .sparkHistoryServerConfig[DATAPROC_CLUSTER_KEY]
+                              sessionInfo.environmentConfig?.peripheralsConfig
+                                ?.sparkHistoryServerConfig?.[
+                                DATAPROC_CLUSTER_KEY
+                              ]
                             }
                           </div>
                         </div>
@@ -565,7 +567,7 @@ function SessionDetails({
                       Encryption key
                     </div>
                     <div className="session-env-details-value">
-                      {sessionInfo.environmentConfig.executionConfig.kmsKey}
+                      {sessionInfo.environmentConfig?.executionConfig?.kmsKey}
                     </div>
                   </div>
                 )}
