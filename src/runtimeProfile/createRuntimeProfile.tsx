@@ -444,11 +444,8 @@ export const formatMetastoreProperties = (
     const isHiveEnabled =
       config.hiveEndpointEnabled ??
       DEFAULT_METASTORE_CONFIG.hiveEndpointEnabled;
-    const hiveCatalog = (
-      config.hiveCatalogName ||
-      config.hiveCatalogId ||
-      ''
-    ).trim();
+    const hiveCatalog =
+      config.hiveCatalogName?.trim() || config.hiveCatalogId?.trim() || '';
     properties.push({
       label: 'Hive endpoint',
       value: isHiveEnabled
@@ -493,12 +490,14 @@ export const formatNetworkSecurityProperties = (
   const isSharedNetwork = config.networkSource === 'shared_from_host';
   const encryptionLabel =
     ENCRYPTION_DISPLAY_MAP[encryptionKey] || encryptionKey;
-  const kmsKeyDisplay =
-    encryptionKey === 'customer_managed_key'
-      ? config.kmsKeySelectionMode === 'manual'
-        ? config.kmsKeyName?.trim()
-        : config.cryptoKey?.trim() || config.kmsKeyName?.trim()
-      : undefined;
+  let kmsKeyDisplay: string | undefined;
+  if (encryptionKey === 'customer_managed_key') {
+    if (config.kmsKeySelectionMode === 'manual') {
+      kmsKeyDisplay = config.kmsKeyName?.trim();
+    } else {
+      kmsKeyDisplay = config.cryptoKey?.trim() || config.kmsKeyName?.trim();
+    }
+  }
   return [
     {
       label: 'Execution identity',
