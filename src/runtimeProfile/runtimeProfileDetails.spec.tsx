@@ -1726,6 +1726,9 @@ describe('RuntimeProfileDetails Component', () => {
       subnetworkUri:
         'projects/host-vpc-proj/regions/us-central1/subnetworks/shared-sub-1',
       networkTags: ['spark-tag', 'internal'],
+      authenticationConfig: {
+        userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+      },
       serviceAccount: 'runner@test-project.iam.gserviceaccount.com',
       kmsKey:
         'projects/test-project/locations/us-central1/keyRings/ring-1/cryptoKeys/key-1'
@@ -1788,8 +1791,8 @@ describe('RuntimeProfileDetails Component', () => {
         'projects/kms-proj/locations/us-central1/keyRings/ext-ring/cryptoKeys/ext-key'
     });
 
-    // Switching back to google_managed clears kmsKey and omits empty environmentConfig
-    const clearedExecTemplate = applyNetworkSecurityUpdateToTemplate(
+    // Switching back to google_managed clears kmsKey while preserving explicit SERVICE_ACCOUNT
+    const clearedKmsTemplate = applyNetworkSecurityUpdateToTemplate(
       {
         name: 'projects/test-project/locations/us-central1/sessionTemplates/minimal',
         environmentConfig: {
@@ -1804,6 +1807,34 @@ describe('RuntimeProfileDetails Component', () => {
         subnetwork: '',
         networkTags: [],
         executionIdentity: 'service_account',
+        encryption: 'google_managed'
+      },
+      'test-project',
+      'us-central1'
+    );
+    expect(clearedKmsTemplate.environmentConfig).toEqual({
+      executionConfig: {
+        authenticationConfig: {
+          userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+        }
+      }
+    });
+
+    // Omits empty environmentConfig when executionIdentity and all other execution fields are unset
+    const clearedExecTemplate = applyNetworkSecurityUpdateToTemplate(
+      {
+        name: 'projects/test-project/locations/us-central1/sessionTemplates/minimal',
+        environmentConfig: {
+          executionConfig: {
+            kmsKey:
+              'projects/test-project/locations/us-central1/keyRings/r/cryptoKeys/k'
+          }
+        }
+      },
+      {
+        networkSource: 'project',
+        subnetwork: '',
+        networkTags: [],
         encryption: 'google_managed'
       },
       'test-project',
@@ -1852,10 +1883,10 @@ describe('RuntimeProfileDetails Component', () => {
     ).toBe('Enabled');
   });
 
-  it('preserves serviceAccount and renders custom SA email and separate Network URI row on Runtime 3.0+ profiles without explicit auth type', async () => {
+  it('writes explicit SERVICE_ACCOUNT on Runtime 3.0+ switches and renders custom SA email and separate Network URI row', async () => {
     const customSaEmail = 'custom-runner@test-project.iam.gserviceaccount.com';
     const customNetworkUri = 'projects/test-project/global/networks/custom-vpc';
-    const runtime3SaProfile: IRuntimeProfileTemplate = {
+    const runtime3UserProfile: IRuntimeProfileTemplate = {
       ...mockProfile,
       runtimeConfig: {
         ...mockProfile.runtimeConfig,
@@ -1863,12 +1894,52 @@ describe('RuntimeProfileDetails Component', () => {
       },
       environmentConfig: {
         executionConfig: {
-          serviceAccount: customSaEmail,
+          authenticationConfig: {
+            userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+          },
           networkUri: customNetworkUri
         }
       }
     };
 
+    // Switching Runtime 3.0 from user_account -> service_account (default GCE SA) must write SERVICE_ACCOUNT
+    const switchedToDefaultSa = applyNetworkSecurityUpdateToTemplate(
+      runtime3UserProfile,
+      {
+        networkSource: 'project',
+        subnetwork: '',
+        networkTags: [],
+        executionIdentity: 'service_account',
+        encryption: 'google_managed'
+      },
+      'test-project',
+      'us-central1'
+    );
+    expect(
+      switchedToDefaultSa.environmentConfig?.executionConfig
+        ?.authenticationConfig
+    ).toEqual({
+      userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+    });
+    expect(
+      buildNetworkSecurityConfigFromTemplate(switchedToDefaultSa)
+        .executionIdentity
+    ).toBe('service_account');
+
+    // Switching Runtime 3.0 to service_account with custom SA writes SERVICE_ACCOUNT and renders SA email + Network URI
+    const runtime3SaProfile = applyNetworkSecurityUpdateToTemplate(
+      runtime3UserProfile,
+      {
+        networkSource: 'project',
+        subnetwork: '',
+        networkTags: [],
+        executionIdentity: 'service_account',
+        serviceAccount: customSaEmail,
+        encryption: 'google_managed'
+      },
+      'test-project',
+      'us-central1'
+    );
     const drawerConfig =
       buildNetworkSecurityConfigFromTemplate(runtime3SaProfile);
     expect(drawerConfig.executionIdentity).toBe('service_account');
@@ -1895,6 +1966,153 @@ describe('RuntimeProfileDetails Component', () => {
     expect(getRowValue('Execution identity')).toBe(customSaEmail);
     expect(getRowValue('Network URI')).toBe(customNetworkUri);
     expect(getRowValue('Subnetwork URI')).toBeUndefined();
+  });
+
+  it('resolves Runtime 3.0+ without explicit auth type as user_account and preserves system-operations serviceAccount on unrelated edits', () => {
+    const systemSaEmail = 'sys-ops@test-project.iam.gserviceaccount.com';
+    const runtime3ImplicitEucWithSystemSa: IRuntimeProfileTemplate = {
+      ...mockProfile,
+      runtimeConfig: {
+        ...mockProfile.runtimeConfig,
+        version: '3.0'
+      },
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri: 'default',
+          serviceAccount: systemSaEmail
+        }
+      }
+    };
+
+    // Matches Dataproc API and Edit form: 3.0+ without authenticationConfig uses END_USER_CREDENTIALS
+    const drawerConfig = buildNetworkSecurityConfigFromTemplate(
+      runtime3ImplicitEucWithSystemSa,
+      'test-project',
+      'us-central1'
+    );
+    expect(drawerConfig.executionIdentity).toBe('user_account');
+    expect(drawerConfig.serviceAccount).toBeUndefined();
+
+    // Unrelated edit (adding networkTags while keeping user_account) preserves system-operations SA
+    const tagUpdated = applyNetworkSecurityUpdateToTemplate(
+      runtime3ImplicitEucWithSystemSa,
+      {
+        ...drawerConfig,
+        networkTags: ['spark-node']
+      },
+      'test-project',
+      'us-central1'
+    );
+    expect(tagUpdated.environmentConfig?.executionConfig).toEqual({
+      subnetworkUri: 'default',
+      networkTags: ['spark-node'],
+      serviceAccount: systemSaEmail,
+      authenticationConfig: {
+        userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+      }
+    });
+
+    // Switching from user_account -> service_account with blank SA clears the old system-operations SA
+    const switchedToDefaultGceSa = applyNetworkSecurityUpdateToTemplate(
+      tagUpdated,
+      {
+        ...drawerConfig,
+        executionIdentity: 'service_account',
+        serviceAccount: undefined
+      },
+      'test-project',
+      'us-central1'
+    );
+    expect(switchedToDefaultGceSa.environmentConfig?.executionConfig).toEqual({
+      subnetworkUri: 'default',
+      authenticationConfig: {
+        userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+      }
+    });
+
+    // Switching from service_account (with custom SA) -> user_account deletes the SA
+    const serviceAccountProfile: IRuntimeProfileTemplate = {
+      ...mockProfile,
+      runtimeConfig: { version: '2.3' },
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri: 'default',
+          serviceAccount: 'runner@test-project.iam.gserviceaccount.com',
+          authenticationConfig: {
+            userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+          }
+        }
+      }
+    };
+    const switchedToUserAccount = applyNetworkSecurityUpdateToTemplate(
+      serviceAccountProfile,
+      {
+        networkSource: 'project',
+        subnetwork: 'default',
+        networkTags: [],
+        executionIdentity: 'user_account',
+        encryption: 'google_managed'
+      },
+      'test-project',
+      'us-central1'
+    );
+    expect(switchedToUserAccount.environmentConfig?.executionConfig).toEqual({
+      subnetworkUri: 'default',
+      authenticationConfig: {
+        userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+      }
+    });
+  });
+
+  it('preserves effective execution identity in applyRuntimeEnvironmentUpdateToTemplate when version crosses 3.0', () => {
+    const v23ImplicitSaProfile: IRuntimeProfileTemplate = {
+      ...mockProfile,
+      runtimeConfig: { version: '2.3' },
+      environmentConfig: {
+        executionConfig: { subnetworkUri: 'default' }
+      }
+    };
+    const upgradedTo30 = applyRuntimeEnvironmentUpdateToTemplate(
+      v23ImplicitSaProfile,
+      {
+        runtimeVersion: '3.0 (Spark 4.0, Java 21, Scala 2.13)'
+      }
+    );
+    expect(
+      upgradedTo30.environmentConfig?.executionConfig?.authenticationConfig
+    ).toEqual({
+      userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+    });
+
+    const v30ImplicitEucProfile: IRuntimeProfileTemplate = {
+      ...mockProfile,
+      runtimeConfig: { version: '3.0' },
+      environmentConfig: {
+        executionConfig: { subnetworkUri: 'default' }
+      }
+    };
+    const downgradedTo23 = applyRuntimeEnvironmentUpdateToTemplate(
+      v30ImplicitEucProfile,
+      {
+        runtimeVersion: '2.3 LTS (Spark 3.5, Java 17, Scala 2.13)'
+      }
+    );
+    expect(
+      downgradedTo23.environmentConfig?.executionConfig?.authenticationConfig
+    ).toEqual({
+      userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+    });
+
+    // Staying within < 3.0 (2.3 -> 2.2) does not add authenticationConfig
+    const stayedUnder30 = applyRuntimeEnvironmentUpdateToTemplate(
+      v23ImplicitSaProfile,
+      {
+        runtimeVersion: '2.2 LTS (Spark 3.5, Java 17, Scala 2.13)'
+      }
+    );
+    expect(
+      stayedUnder30.environmentConfig?.executionConfig?.authenticationConfig
+    ).toBeUndefined();
   });
 
   it('prefers top-level displayName over jupyterSession.displayName in Basic Information', async () => {

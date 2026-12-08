@@ -35,6 +35,7 @@ import {
   DEFAULT_SSD_DISK_SIZE,
   DISK_TIER_HDD,
   DISK_TIER_SSD,
+  ExecutionIdentityType,
   ExecutorCategoryType,
   HDD_DISK_SIZES,
   IAutoscalingConfig,
@@ -645,6 +646,41 @@ const buildKmsKey = (
   return kmsKey;
 };
 
+/**
+ * Whether a Spark runtime version defaults to END_USER_CREDENTIALS when
+ * authenticationConfig.userWorkloadAuthenticationType is omitted or unspecified.
+ * Per Dataproc API, runtimes 3.0 and newer default to END_USER_CREDENTIALS and
+ * older runtimes default to SERVICE_ACCOUNT.
+ */
+export const isEndUserCredentialsDefaultForRuntimeVersion = (
+  runtimeVersion?: string
+): boolean => parseFloat(runtimeVersion ?? '') >= 3;
+
+/**
+ * Resolves the effective ExecutionIdentityType for an existing SessionTemplate.
+ * Uses authenticationConfig.userWorkloadAuthenticationType when explicitly set,
+ * otherwise falls back to Dataproc's runtime-version default.
+ */
+export const resolveExecutionIdentityFromTemplate = (
+  authenticationType?: string,
+  runtimeVersion?: string
+): ExecutionIdentityType => {
+  const usesUserAccount =
+    authenticationType &&
+    authenticationType !== 'AUTHENTICATION_TYPE_UNSPECIFIED'
+      ? authenticationType === 'END_USER_CREDENTIALS'
+      : isEndUserCredentialsDefaultForRuntimeVersion(runtimeVersion);
+  return usesUserAccount ? 'user_account' : 'service_account';
+};
+
+/** Maps an ExecutionIdentityType to Dataproc's AuthenticationType enum value. */
+export const toUserWorkloadAuthenticationType = (
+  executionIdentity: ExecutionIdentityType
+): 'END_USER_CREDENTIALS' | 'SERVICE_ACCOUNT' =>
+  executionIdentity === 'user_account'
+    ? 'END_USER_CREDENTIALS'
+    : 'SERVICE_ACCOUNT';
+
 /** executionConfig.serviceAccount; only set for the service account identity. */
 const buildServiceAccount = (
   networkConfig: INetworkAndSecurityConfig | undefined
@@ -666,16 +702,17 @@ export const buildNetworkExecutionConfig = (
   const networkTags = buildNetworkTags(networkConfig);
   const kmsKey = buildKmsKey(networkConfig, projectId, region);
   const serviceAccount = buildServiceAccount(networkConfig);
-  const isUserAccount = networkConfig?.executionIdentity === 'user_account';
+  const executionIdentity = networkConfig?.executionIdentity;
 
   return {
     ...(subnetworkUri && { subnetworkUri }),
     ...(networkTags && { networkTags }),
     ...(kmsKey && { kmsKey }),
     ...(serviceAccount && { serviceAccount }),
-    ...(isUserAccount && {
+    ...(executionIdentity && {
       authentication_config: {
-        user_workload_authentication_type: 'END_USER_CREDENTIALS'
+        user_workload_authentication_type:
+          toUserWorkloadAuthenticationType(executionIdentity)
       }
     })
   };
@@ -1796,13 +1833,14 @@ const mapNetworkAndSecurityConfig = (
 
   const authenticationType =
     executionConfig?.authenticationConfig?.userWorkloadAuthenticationType;
-  // Without an authentication type, runtimes 3.0 and newer use end-user
-  // credentials and older runtimes use the service account.
-  const usesUserAccount =
-    authenticationType &&
-    authenticationType !== 'AUTHENTICATION_TYPE_UNSPECIFIED'
-      ? authenticationType === 'END_USER_CREDENTIALS'
-      : parseFloat(runtimeVersion ?? '') >= 3;
+  const executionIdentity = resolveExecutionIdentityFromTemplate(
+    authenticationType,
+    runtimeVersion
+  );
+  const serviceAccount =
+    executionIdentity === 'service_account'
+      ? executionConfig?.serviceAccount?.trim() || undefined
+      : undefined;
   const kmsKey = executionConfig?.kmsKey?.trim() || undefined;
 
   return {
@@ -1815,8 +1853,8 @@ const mapNetworkAndSecurityConfig = (
           subnetwork: subnetworkUri
         }),
     networkTags: executionConfig?.networkTags,
-    executionIdentity: usesUserAccount ? 'user_account' : 'service_account',
-    serviceAccount: executionConfig?.serviceAccount,
+    executionIdentity,
+    ...(serviceAccount && { serviceAccount }),
     encryption: kmsKey ? 'customer_managed_key' : 'google_managed',
     ...(kmsKey && { kmsKeySelectionMode: 'manual', kmsKeyName: kmsKey })
   };
@@ -2446,18 +2484,30 @@ export function mapRuntimeProfileToSessionTemplateUpdate(
       build: networkConfig => networkConfig?.executionIdentity,
       write: executionIdentity => {
         delete executionConfig.authentication_config;
+        const resolvedIdentity =
+          executionIdentity === 'user_account' ||
+          executionIdentity === 'service_account'
+            ? executionIdentity
+            : undefined;
         // Explicit, because the default depends on the runtime version.
         setOrDelete(
           executionConfig,
           'authenticationConfig',
-          executionIdentity
+          resolvedIdentity
             ? {
                 userWorkloadAuthenticationType:
-                  executionIdentity === 'user_account'
-                    ? 'END_USER_CREDENTIALS'
-                    : 'SERVICE_ACCOUNT'
+                  toUserWorkloadAuthenticationType(resolvedIdentity)
               }
             : undefined
+        );
+        // Sync serviceAccount whenever executionIdentity switches (e.g.
+        // user_account with a saved system-operations SA -> service_account
+        // using the default GCE SA, where buildServiceAccount is undefined for
+        // both initial and edited states).
+        setOrDelete(
+          executionConfig,
+          'serviceAccount',
+          buildServiceAccount(editedNetworkConfig)
         );
       }
     },
@@ -2494,6 +2544,32 @@ export function mapRuntimeProfileToSessionTemplateUpdate(
       write(edited.value);
     }
   );
+
+  // If runtime version crossed the 3.0 default boundary without an explicit
+  // authentication type, materialize the effective identity so Dataproc does
+  // not silently flip execution identity.
+  const currentAuthType =
+    executionConfig.authenticationConfig?.userWorkloadAuthenticationType;
+  const hasExplicitAuthType = Boolean(
+    currentAuthType && currentAuthType !== 'AUTHENTICATION_TYPE_UNSPECIFIED'
+  );
+  if (
+    !hasExplicitAuthType &&
+    isEndUserCredentialsDefaultForRuntimeVersion(
+      latestTemplate.runtimeConfig?.version
+    ) !== isEndUserCredentialsDefaultForRuntimeVersion(runtimeConfig.version)
+  ) {
+    delete executionConfig.authentication_config;
+    const effectiveIdentity = resolveExecutionIdentityFromTemplate(
+      latestTemplate.environmentConfig?.executionConfig?.authenticationConfig
+        ?.userWorkloadAuthenticationType,
+      latestTemplate.runtimeConfig?.version
+    );
+    executionConfig.authenticationConfig = {
+      userWorkloadAuthenticationType:
+        toUserWorkloadAuthenticationType(effectiveIdentity)
+    };
+  }
 
   const initialExecution = initialControls.environmentConfig?.executionConfig;
   const editedExecution = editedControls.environmentConfig?.executionConfig;

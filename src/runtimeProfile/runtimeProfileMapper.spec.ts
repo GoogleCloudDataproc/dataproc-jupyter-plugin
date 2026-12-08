@@ -878,9 +878,39 @@ describe('runtimeProfileMapper', () => {
       expect(execConfig?.serviceAccount).toBe(
         'custom-sa@test-project.iam.gserviceaccount.com'
       );
+      expect(execConfig?.authentication_config).toEqual({
+        user_workload_authentication_type: 'SERVICE_ACCOUNT'
+      });
       expect(execConfig?.kmsKey).toBe(
         'projects/test-project/locations/us-central1/keyRings/my-key-ring/cryptoKeys/my-crypto-key'
       );
+    });
+
+    it('should explicitly set SERVICE_ACCOUNT authentication_config on Runtime 3.0+ when executionIdentity is service_account without a custom SA', () => {
+      const result = mapRuntimeProfileToSessionTemplate(
+        {
+          displayName: 'Runtime 3 Service Account Profile',
+          region: 'us-central1',
+          runtimeEnvironmentConfig: {
+            runtimeVersion: '3.0 (Spark 4.0, Java 21, Scala 2.13)'
+          },
+          networkAndSecurityConfig: {
+            networkSource: 'project',
+            primaryNetwork: 'default',
+            subnetwork: 'default',
+            executionIdentity: 'service_account',
+            encryption: 'google_managed'
+          }
+        },
+        'test-project',
+        'us-central1'
+      );
+
+      const execConfig = result.environmentConfig?.executionConfig;
+      expect(execConfig?.serviceAccount).toBeUndefined();
+      expect(execConfig?.authentication_config).toEqual({
+        user_workload_authentication_type: 'SERVICE_ACCOUNT'
+      });
     });
 
     it('should omit serviceAccount when executionIdentity is user_account', () => {
@@ -1109,6 +1139,26 @@ describe('runtimeProfileMapper', () => {
           serviceAccount: 'old-sa@test-project.iam.gserviceaccount.com'
         })
       );
+
+      // Runtime 3.0 without explicit authenticationConfig defaults to user_account
+      // even if a system-operations serviceAccount is present; serviceAccount is
+      // omitted from form state so it isn't leaked into the Service Account input.
+      const runtime3WithSystemSa: IRuntimeProfileTemplate = {
+        ...sharedVpcProfile,
+        environmentConfig: {
+          executionConfig: {
+            serviceAccount: 'sys-sa@test-project.iam.gserviceaccount.com'
+          }
+        }
+      };
+      expect(
+        mapSessionTemplateToFormValues(runtime3WithSystemSa)
+          .initialNetworkAndSecurityConfig
+      ).toEqual({
+        networkSource: 'project',
+        executionIdentity: 'user_account',
+        encryption: 'google_managed'
+      });
     });
 
     it('maps every form section from a session template, including prefixed property keys', () => {
@@ -1891,6 +1941,135 @@ describe('runtimeProfileMapper', () => {
       expect(body.environmentConfig?.executionConfig?.subnetworkUri).toBe(
         'default'
       );
+    });
+
+    it('preserves effective execution identity when runtime version crosses 3.0 without an explicit authenticationConfig', () => {
+      // 2.2 -> 3.0 without explicit authenticationConfig keeps SERVICE_ACCOUNT
+      const upgraded = saveEdits(savedProfile, payload => {
+        payload.runtimeEnvironmentConfig = {
+          ...payload.runtimeEnvironmentConfig,
+          runtimeVersion: '3.0 (Spark 4.0, Java 21, Scala 2.13)'
+        };
+      });
+      expect(upgraded.runtimeConfig?.version).toBe('3.0');
+      expect(
+        upgraded.environmentConfig?.executionConfig?.authenticationConfig
+      ).toEqual({
+        userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+      });
+
+      // 3.0 -> 2.3 without explicit authenticationConfig keeps END_USER_CREDENTIALS
+      const downgraded = saveEdits(sharedVpcProfile, payload => {
+        payload.runtimeEnvironmentConfig = {
+          ...payload.runtimeEnvironmentConfig,
+          runtimeVersion: '2.3 LTS (Spark 3.5, Java 17, Scala 2.13)'
+        };
+      });
+      expect(downgraded.runtimeConfig?.version).toBe('2.3');
+      expect(
+        downgraded.environmentConfig?.executionConfig?.authenticationConfig
+      ).toEqual({
+        userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+      });
+
+      // Simultaneous version upgrade (2.2 -> 3.0) + explicit identity switch honors user's choice
+      const upgradedAndSwitched = saveEdits(savedProfile, payload => {
+        payload.runtimeEnvironmentConfig = {
+          ...payload.runtimeEnvironmentConfig,
+          runtimeVersion: '3.0 (Spark 4.0, Java 21, Scala 2.13)'
+        };
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          executionIdentity: 'user_account',
+          serviceAccount: undefined
+        };
+      });
+      expect(
+        upgradedAndSwitched.environmentConfig?.executionConfig
+          ?.authenticationConfig
+      ).toEqual({
+        userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+      });
+      expect(
+        upgradedAndSwitched.environmentConfig?.executionConfig?.serviceAccount
+      ).toBeUndefined();
+
+      // Staying on the same side of 3.0 (2.2 -> 2.3) does not add authenticationConfig
+      const minorUpgrade = saveEdits(savedProfile, payload => {
+        payload.runtimeEnvironmentConfig = {
+          ...payload.runtimeEnvironmentConfig,
+          runtimeVersion: '2.3 LTS (Spark 3.5, Java 17, Scala 2.13)'
+        };
+      });
+      expect(
+        minorUpgrade.environmentConfig?.executionConfig?.authenticationConfig
+      ).toBeUndefined();
+    });
+
+    it('preserves system-operations serviceAccount on unrelated edits but clears it when switching user_account -> service_account with default GCE SA', () => {
+      const eucWithSystemSa: IRuntimeProfileTemplate = {
+        name: 'projects/test-project/locations/us-central1/sessionTemplates/euc-sys-sa',
+        jupyterSession: { displayName: 'EUC With System SA', kernel: 'PYTHON' },
+        runtimeConfig: { version: '2.3' },
+        environmentConfig: {
+          executionConfig: {
+            subnetworkUri: 'default',
+            serviceAccount: 'sys-sa@test-project.iam.gserviceaccount.com',
+            authenticationConfig: {
+              userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+            }
+          }
+        }
+      };
+
+      // Editing an unrelated setting keeps the existing system-operations SA
+      const tagEdited = saveEdits(eucWithSystemSa, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          networkTags: ['analytics']
+        };
+      });
+      expect(tagEdited.environmentConfig?.executionConfig).toEqual({
+        subnetworkUri: 'default',
+        networkTags: ['analytics'],
+        serviceAccount: 'sys-sa@test-project.iam.gserviceaccount.com',
+        authenticationConfig: {
+          userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+        }
+      });
+
+      // Switching to service_account with empty SA (default GCE SA) deletes stale sys-sa
+      const switchedToDefaultGceSa = saveEdits(eucWithSystemSa, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          executionIdentity: 'service_account',
+          serviceAccount: undefined
+        };
+      });
+      expect(switchedToDefaultGceSa.environmentConfig?.executionConfig).toEqual(
+        {
+          subnetworkUri: 'default',
+          authenticationConfig: {
+            userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+          }
+        }
+      );
+
+      // Switching to service_account with a new custom SA replaces sys-sa
+      const switchedToCustomSa = saveEdits(eucWithSystemSa, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          executionIdentity: 'service_account',
+          serviceAccount: 'workload-sa@test-project.iam.gserviceaccount.com'
+        };
+      });
+      expect(switchedToCustomSa.environmentConfig?.executionConfig).toEqual({
+        subnetworkUri: 'default',
+        serviceAccount: 'workload-sa@test-project.iam.gserviceaccount.com',
+        authenticationConfig: {
+          userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+        }
+      });
     });
 
     it('keeps sparkConnectSession and never adds jupyterSession for a Spark Connect template', () => {

@@ -27,6 +27,7 @@ import {
   DATAPROC_CLUSTER_KEY,
   DATAPROC_CLUSTER_LABEL,
   DATAPROC_LIGHTNING_ENGINE_PROPERTY,
+  EXECUTION_IDENTITY_LABEL,
   LightningEngineDisplayNameMap,
   METASTORE_SERVICE_KEY,
   METASTORE_SERVICE_LABEL,
@@ -49,8 +50,10 @@ import {
   STATUS_TERMINATED,
   STATUS_TERMINATING,
   SUBNETWORK_KEY,
-  SUBNETWORK_LABEL
+  SUBNETWORK_LABEL,
+  USER_ACCOUNT_LABEL
 } from '../utils/const';
+import { resolveExecutionIdentityFromTemplate } from '../runtimeProfile/runtimeProfileMapper';
 import { elapsedTime, jobTimeFormat } from '../utils/utils';
 import ViewLogs from '../utils/viewLogs';
 import { SessionService } from './sessionService';
@@ -98,7 +101,38 @@ function SessionDetails({
   fromPage,
   app
 }: ISessionDetailsProps) {
-  const [sessionInfo, setSessionInfo] = useState({
+  const [sessionInfo, setSessionInfo] = useState<{
+    state: string;
+    name: string;
+    uuid: string;
+    elapsedTime: string;
+    createTime: string;
+    stateTime: string;
+    stateHistory: { stateStartTime: string }[];
+    runtimeConfig: {
+      version?: string;
+      properties: { [key: string]: string };
+    };
+    stateMessage: string;
+    environmentConfig: {
+      executionConfig: {
+        serviceAccount?: string;
+        subnetworkUri?: string;
+        networkUri?: string;
+        networkTags?: string[];
+        kmsKey?: string;
+        authenticationConfig?: {
+          userWorkloadAuthenticationType?: string;
+        };
+      };
+      peripheralsConfig: {
+        metastoreService: string;
+        sparkHistoryServerConfig: {
+          dataprocCluster: string;
+        };
+      };
+    };
+  }>({
     state: '',
     name: '',
     uuid: '',
@@ -199,6 +233,13 @@ function SessionDetails({
     const sessionInfoStateTime = new Date(sessionInfo.stateTime);
     runTimeString = elapsedTime(sessionInfoStateTime, sessionActiveTime);
   }
+
+  const executionConfig = sessionInfo?.environmentConfig?.executionConfig;
+  const isEndUserCredentials =
+    resolveExecutionIdentityFromTemplate(
+      executionConfig?.authenticationConfig?.userWorkloadAuthenticationType,
+      sessionInfo?.runtimeConfig?.version
+    ) === 'user_account';
 
   return (
     <div>
@@ -387,9 +428,20 @@ function SessionDetails({
                 <div className="row-details">
                   <div className="session-details-label">Execution config</div>
                 </div>
-                {Object.entries(
-                  sessionInfo.environmentConfig.executionConfig
-                ).map(([key, value]) => {
+                {isEndUserCredentials && (
+                  <div className="row-details" key="executionIdentity">
+                    <div className="session-env-details-label">
+                      {EXECUTION_IDENTITY_LABEL}
+                    </div>
+                    <div className="session-env-details-value">
+                      {USER_ACCOUNT_LABEL}
+                    </div>
+                  </div>
+                )}
+                {Object.entries(executionConfig || {}).map(([key, value]) => {
+                  if (key === SERVICE_ACCOUNT_KEY && isEndUserCredentials) {
+                    return null;
+                  }
                   let label;
                   if (key === SERVICE_ACCOUNT_KEY) {
                     label = SERVICE_ACCOUNT_LABEL;
@@ -403,9 +455,10 @@ function SessionDetails({
                     label = '';
                   }
                   if (
-                    key === SERVICE_ACCOUNT_KEY ||
-                    key === NETWORK_KEY ||
-                    key === SUBNETWORK_KEY
+                    (key === SERVICE_ACCOUNT_KEY ||
+                      key === NETWORK_KEY ||
+                      key === SUBNETWORK_KEY) &&
+                    typeof value === 'string'
                   ) {
                     return (
                       <div className="row-details" key={key}>
@@ -413,21 +466,19 @@ function SessionDetails({
                         <div className="session-env-details-value">{value}</div>
                       </div>
                     );
-                  } else if (key === NETWORK_TAGS_KEY) {
+                  } else if (key === NETWORK_TAGS_KEY && Array.isArray(value)) {
                     return (
                       <div className="row-details" key={key}>
                         <div className="session-env-details-label">{label}</div>
                         <div className="session-env-details-value">
-                          {
-                            //@ts-ignore value type issue
-                            value.map((item: string) => {
-                              return <div>{item}</div>;
-                            })
-                          }
+                          {value.map((item: string) => (
+                            <div key={item}>{item}</div>
+                          ))}
                         </div>
                       </div>
                     );
                   }
+                  return null;
                 })}
                 {(sessionInfo?.environmentConfig?.peripheralsConfig
                   ?.metastoreService ||

@@ -63,6 +63,7 @@ import {
   getDefaultLakehouseCatalogName,
   getLakehouseCatalogResource,
   isAcceleratedMachine,
+  isEndUserCredentialsDefaultForRuntimeVersion,
   isL4MachineType,
   LAKEHOUSE_CATALOG_PROPERTY_PREFIX,
   LAKEHOUSE_DEFAULT_CATALOG_PROPERTY,
@@ -73,9 +74,11 @@ import {
   parseDiskTierAndSize,
   parseMachineTypeSpec,
   parseTtlToQuantityAndUnit,
+  resolveExecutionIdentityFromTemplate,
   resolveStandardDriverMachineName,
   resolveStandardDriverMachineSpec,
-  toTtlDurationString
+  toTtlDurationString,
+  toUserWorkloadAuthenticationType
 } from './runtimeProfileMapper';
 import { RuntimeProfileService } from './runtimeProfileService';
 import { LOG_LEVEL, safeLog } from '../utils/loggingService';
@@ -272,6 +275,30 @@ export const applyRuntimeEnvironmentUpdateToTemplate = (
     nextExecutionConfig.stagingBucket = stagingBucket;
   } else {
     delete nextExecutionConfig.stagingBucket;
+  }
+
+  // If runtime version crossed the 3.0 default boundary without an explicit
+  // authentication type, materialize the effective identity so Dataproc does
+  // not silently flip execution identity.
+  const existingAuthType =
+    nextExecutionConfig.authenticationConfig?.userWorkloadAuthenticationType;
+  const hasExplicitAuthType = Boolean(
+    existingAuthType && existingAuthType !== 'AUTHENTICATION_TYPE_UNSPECIFIED'
+  );
+  if (
+    !hasExplicitAuthType &&
+    isEndUserCredentialsDefaultForRuntimeVersion(
+      profile.runtimeConfig?.version
+    ) !== isEndUserCredentialsDefaultForRuntimeVersion(version)
+  ) {
+    const effectiveIdentity = resolveExecutionIdentityFromTemplate(
+      existingAuthType,
+      profile.runtimeConfig?.version
+    );
+    nextExecutionConfig.authenticationConfig = {
+      userWorkloadAuthenticationType:
+        toUserWorkloadAuthenticationType(effectiveIdentity)
+    };
   }
 
   return {
@@ -1065,14 +1092,11 @@ export const buildNetworkSecurityConfigFromTemplate = (
     executionConfig?.authenticationConfig?.userWorkloadAuthenticationType || '';
   const configuredServiceAccount =
     executionConfig?.serviceAccount?.trim() || undefined;
-  const usesUserAccount =
-    authType && authType !== 'AUTHENTICATION_TYPE_UNSPECIFIED'
-      ? authType === 'END_USER_CREDENTIALS'
-      : !configuredServiceAccount &&
-        parseFloat(profile.runtimeConfig?.version ?? '') >= 3;
-  const executionIdentity: ExecutionIdentityType = usesUserAccount
-    ? 'user_account'
-    : 'service_account';
+  const executionIdentity: ExecutionIdentityType =
+    resolveExecutionIdentityFromTemplate(
+      authType,
+      profile.runtimeConfig?.version
+    );
   const serviceAccount =
     executionIdentity === 'service_account'
       ? configuredServiceAccount
@@ -1119,8 +1143,17 @@ export const applyNetworkSecurityUpdateToTemplate = (
   projectId: string = '',
   region: string = ''
 ): IRuntimeProfileTemplate => {
+  const existingExecutionConfig = profile.environmentConfig?.executionConfig;
+  const previousExecutionIdentity = resolveExecutionIdentityFromTemplate(
+    existingExecutionConfig?.authenticationConfig
+      ?.userWorkloadAuthenticationType,
+    profile.runtimeConfig?.version
+  );
+  const existingServiceAccount =
+    existingExecutionConfig?.serviceAccount?.trim() || undefined;
+
   const nextExecutionConfig = {
-    ...(profile.environmentConfig?.executionConfig || {})
+    ...(existingExecutionConfig || {})
   };
 
   delete nextExecutionConfig.subnetworkUri;
@@ -1157,7 +1190,18 @@ export const applyNetworkSecurityUpdateToTemplate = (
     nextExecutionConfig.authenticationConfig = {
       userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
     };
+    // Preserve an existing system-operations serviceAccount when the profile
+    // was already using user_account so unrelated edits do not cause data loss.
+    if (
+      previousExecutionIdentity === 'user_account' &&
+      existingServiceAccount
+    ) {
+      nextExecutionConfig.serviceAccount = existingServiceAccount;
+    }
   } else if (updated.executionIdentity === 'service_account') {
+    nextExecutionConfig.authenticationConfig = {
+      userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+    };
     const sa = updated.serviceAccount?.trim();
     if (sa) {
       nextExecutionConfig.serviceAccount = sa;
