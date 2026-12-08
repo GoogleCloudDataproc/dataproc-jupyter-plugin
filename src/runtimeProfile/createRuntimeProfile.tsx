@@ -450,7 +450,7 @@ export const formatMetastoreProperties = (
       label: 'Hive endpoint',
       value: isHiveEnabled
         ? hiveCatalog
-          ? `Enabled (catalog: ${hiveCatalog})`
+          ? `Enabled (${hiveCatalog})`
           : 'Enabled'
         : 'Disabled'
     });
@@ -517,9 +517,7 @@ export const formatNetworkSecurityProperties = (
     },
     {
       label: 'Encryption',
-      value: kmsKeyDisplay
-        ? `${encryptionLabel} (${kmsKeyDisplay})`
-        : encryptionLabel
+      value: kmsKeyDisplay || encryptionLabel
     }
   ];
 };
