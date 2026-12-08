@@ -1352,8 +1352,10 @@ export default function RuntimeProfileDetails({
   const executionConfig = currentProfile.environmentConfig?.executionConfig;
   const getProp = (key: string) => getPropertyValue(properties, key);
 
-  const encryptionType = executionConfig?.kmsKey
-    ? 'Customer-managed'
+  const rawKmsKey = executionConfig?.kmsKey?.trim() || '';
+  const kmsKeyMatch = KMS_RESOURCE_REGEX.exec(rawKmsKey);
+  const encryptionType = rawKmsKey
+    ? kmsKeyMatch?.[4] || rawKmsKey
     : 'Google-managed';
   const rawTier = getProp(DATAPROC_TIER_PROPERTY).trim().toLowerCase();
   const isPremiumTier =
@@ -1587,20 +1589,24 @@ export default function RuntimeProfileDetails({
       : LAKEHOUSE_RUNTIME_CATALOG
     : METASTORE_NONE;
   // A new default catalog is stored by name, an existing one by resource.
-  const hasHiveCatalog = Object.keys(properties).some(rawKey => {
-    const key = stripPropertyPrefix(rawKey);
-    if (!key.startsWith(LAKEHOUSE_CATALOG_PROPERTY_PREFIX)) {
-      return false;
-    }
-    const catalogName = key.slice(LAKEHOUSE_CATALOG_PROPERTY_PREFIX.length);
-    const catalogResource = properties[rawKey].trim();
-    const isDefaultIcebergCatalog =
-      Boolean(defaultLakehouseCatalog) &&
-      (catalogName === defaultLakehouseCatalog ||
-        catalogResource === defaultLakehouseCatalog);
-    return Boolean(catalogName) && !isDefaultIcebergCatalog;
-  });
-  const hiveEndpoint = hasHiveCatalog ? 'Enabled' : 'Disabled';
+  const hiveCatalogName = Object.keys(properties)
+    .map(rawKey => {
+      const key = stripPropertyPrefix(rawKey);
+      if (!key.startsWith(LAKEHOUSE_CATALOG_PROPERTY_PREFIX)) {
+        return '';
+      }
+      const catalogName = key.slice(LAKEHOUSE_CATALOG_PROPERTY_PREFIX.length);
+      const catalogResource = properties[rawKey].trim();
+      const isDefaultIcebergCatalog =
+        Boolean(defaultLakehouseCatalog) &&
+        (catalogName === defaultLakehouseCatalog ||
+          catalogResource === defaultLakehouseCatalog);
+      return isDefaultIcebergCatalog ? '' : catalogName;
+    })
+    .find(Boolean);
+  const hiveEndpoint = hiveCatalogName
+    ? `Enabled (${hiveCatalogName})`
+    : 'Disabled';
   const maxIdleTime = formatDurationTtl(executionConfig?.idleTtl);
   const maxSessionTime = formatDurationTtl(executionConfig?.ttl);
   const sessionLifecycleRows: Array<{ label: string; value: React.ReactNode }> =
