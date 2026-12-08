@@ -113,6 +113,7 @@ import {
 import { authApi } from '../utils/utils';
 
 export const RUNTIME_VERSION_OPTIONS: string[] = [
+  '4.0 LTS (Spark 4.2, Java 25, Scala 2.13)',
   '3.0 (Spark 4.0, Java 21, Scala 2.13)',
   '2.3 LTS (Spark 3.5, Java 17, Scala 2.13)',
   '2.2 LTS (Spark 3.5, Java 17, Scala 2.13)',
