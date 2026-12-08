@@ -77,6 +77,14 @@ import {
   resolveStandardDriverMachineSpec,
   toTtlDurationString
 } from './runtimeProfileMapper';
+import {
+  DEFAULT_MAX_IDLE_TIME_DISPLAY,
+  DEFAULT_MAX_IDLE_TIME_QUANTITY,
+  DEFAULT_MAX_IDLE_TIME_UNIT,
+  DEFAULT_MAX_SESSION_TIME_DISPLAY,
+  DEFAULT_MAX_SESSION_TIME_QUANTITY,
+  DEFAULT_MAX_SESSION_TIME_UNIT
+} from './runtimeProfileConstants';
 import { RuntimeProfileService } from './runtimeProfileService';
 import { LOG_LEVEL, safeLog } from '../utils/loggingService';
 import {
@@ -670,22 +678,34 @@ export const buildSessionLifecycleConfigFromTemplate = (
   const hasIdleTtl = Boolean(executionConfig?.idleTtl?.trim());
   const hasSessionTtl = Boolean(executionConfig?.ttl?.trim());
   const idle = hasIdleTtl
-    ? parseTtlToQuantityAndUnit(executionConfig?.idleTtl, 60, 'minutes')
+    ? parseTtlToQuantityAndUnit(
+        executionConfig?.idleTtl,
+        DEFAULT_MAX_IDLE_TIME_QUANTITY,
+        DEFAULT_MAX_IDLE_TIME_UNIT
+      )
     : undefined;
   const session = hasSessionTtl
-    ? parseTtlToQuantityAndUnit(executionConfig?.ttl, 3, 'days')
+    ? parseTtlToQuantityAndUnit(
+        executionConfig?.ttl,
+        DEFAULT_MAX_SESSION_TIME_QUANTITY,
+        DEFAULT_MAX_SESSION_TIME_UNIT
+      )
     : undefined;
   return {
     ...(idle && {
       maxIdleTimeQuantity: idle.quantity,
       maxIdleTimeUnit: idle.unit
     }),
-    maxIdleTime: idle ? `${idle.quantity} ${idle.unit}` : 'None',
+    maxIdleTime: idle
+      ? `${idle.quantity} ${idle.unit}`
+      : DEFAULT_MAX_IDLE_TIME_DISPLAY,
     ...(session && {
       maxSessionTimeQuantity: session.quantity,
       maxSessionTimeUnit: session.unit
     }),
-    maxSessionTime: session ? `${session.quantity} ${session.unit}` : 'None'
+    maxSessionTime: session
+      ? `${session.quantity} ${session.unit}`
+      : DEFAULT_MAX_SESSION_TIME_DISPLAY
   };
 };
 
@@ -1601,14 +1621,15 @@ export default function RuntimeProfileDetails({
     return Boolean(catalogName) && !isDefaultIcebergCatalog;
   });
   const hiveEndpoint = hasHiveCatalog ? 'Enabled' : 'Disabled';
-  const maxIdleTime = formatDurationTtl(executionConfig?.idleTtl);
-  const maxSessionTime = formatDurationTtl(executionConfig?.ttl);
+  const maxIdleTime =
+    formatDurationTtl(executionConfig?.idleTtl) ||
+    DEFAULT_MAX_IDLE_TIME_DISPLAY;
+  const maxSessionTime =
+    formatDurationTtl(executionConfig?.ttl) || DEFAULT_MAX_SESSION_TIME_DISPLAY;
   const sessionLifecycleRows: Array<{ label: string; value: React.ReactNode }> =
     [
-      ...(maxIdleTime ? [{ label: 'Max idle time', value: maxIdleTime }] : []),
-      ...(maxSessionTime
-        ? [{ label: 'Max session time', value: maxSessionTime }]
-        : [])
+      { label: 'Max idle time', value: maxIdleTime },
+      { label: 'Max session time', value: maxSessionTime }
     ];
 
   const configSections: Array<{

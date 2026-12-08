@@ -379,8 +379,10 @@ describe('RuntimeProfileDetails Component', () => {
     expect(container.textContent).not.toContain('Initial executors');
     expect(container.textContent).not.toContain('Minimum executors');
     expect(container.textContent).not.toContain('Maximum executors');
-    expect(container.textContent).not.toContain('Max idle time');
-    expect(container.textContent).not.toContain('Max session time');
+    expect(container.textContent).toContain('Max idle time');
+    expect(container.textContent).toContain('Default: 60 minutes');
+    expect(container.textContent).toContain('Max session time');
+    expect(container.textContent).toContain('Default: 3 days');
     expect(container.textContent).toContain(
       'projects/p/locations/l/services/my-metastore'
     );
@@ -1264,14 +1266,14 @@ describe('RuntimeProfileDetails Component', () => {
       ]
     ).toBeUndefined();
 
-    // Session lifecycle builder & updater (including unset 'None' defaults, seconds/minutes/generic units, and clearing)
+    // Session lifecycle builder & updater (including unset default labels, seconds/minutes/generic units, and clearing)
     expect(
       buildSessionLifecycleConfigFromTemplate({
         name: 'projects/p/locations/l/sessionTemplates/t'
       })
     ).toEqual({
-      maxIdleTime: 'None',
-      maxSessionTime: 'None'
+      maxIdleTime: 'Default: 60 minutes',
+      maxSessionTime: 'Default: 3 days'
     });
     const lifecycleCfg = buildSessionLifecycleConfigFromTemplate(mockProfile);
     expect(lifecycleCfg).toEqual({
@@ -1914,5 +1916,133 @@ describe('RuntimeProfileDetails Component', () => {
       ?.querySelector('.runtime-profile-details-value')?.textContent;
 
     expect(displayNameValue).toBe('Authoritative Profile Name');
+  });
+
+  it('displays Default labels for unset session lifecycle fields and removes Default only for overridden fields', async () => {
+    const getRowValue = (label: string) =>
+      Array.from(container.querySelectorAll('.runtime-profile-details-row'))
+        .find(row => row.textContent?.startsWith(label))
+        ?.querySelector('.runtime-profile-details-value')?.textContent;
+
+    const expandConfigIfNeeded = async () => {
+      const configHeader = container.querySelector(
+        '[aria-controls="runtime-profile-config-content"]'
+      ) as HTMLElement;
+      if (configHeader.getAttribute('aria-expanded') !== 'true') {
+        await act(async () => {
+          configHeader.click();
+        });
+      }
+    };
+
+    // 1. Only idleTtl overridden -> Max idle time has no Default label; Max session time keeps Default label.
+    const idleOnlyProfile: IRuntimeProfileTemplate = {
+      ...mockProfile,
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri: 'default',
+          idleTtl: '1800s'
+        }
+      }
+    };
+    await renderDetails(jest.fn(), undefined, idleOnlyProfile);
+    await expandConfigIfNeeded();
+    expect(getRowValue('Max idle time')).toBe('30 mins');
+    expect(getRowValue('Max session time')).toBe('Default: 3 days');
+
+    // 2. Only ttl overridden -> Max idle time keeps Default label; Max session time has no Default label.
+    const sessionOnlyProfile: IRuntimeProfileTemplate = {
+      ...mockProfile,
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri: 'default',
+          ttl: '172800s'
+        }
+      }
+    };
+    await renderDetails(jest.fn(), undefined, sessionOnlyProfile);
+    await expandConfigIfNeeded();
+    expect(getRowValue('Max idle time')).toBe('Default: 60 minutes');
+    expect(getRowValue('Max session time')).toBe('2 days');
+
+    // 3. Both unset -> saving drawer with no changes preserves defaults; overriding only idle updates only idleTtl.
+    const defaultLifecycleProfile: IRuntimeProfileTemplate = {
+      ...mockProfile,
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri: 'default'
+        }
+      }
+    };
+    const updateSpy = jest
+      .spyOn(RuntimeProfileService, 'updateRuntimeProfile')
+      .mockImplementation(async (_name, template) => template);
+
+    await renderDetails(jest.fn(), undefined, defaultLifecycleProfile);
+    await expandConfigIfNeeded();
+    expect(getRowValue('Max idle time')).toBe('Default: 60 minutes');
+    expect(getRowValue('Max session time')).toBe('Default: 3 days');
+
+    const getLifecycleSaveBtn = () => {
+      const activeModals = Array.from(
+        document.body.querySelectorAll(
+          '[role="presentation"]:not(.MuiModal-hidden)'
+        )
+      );
+      const target = activeModals.find(
+        el =>
+          el.querySelector('.edit-drawer-title')?.textContent ===
+          'Session lifecycle'
+      );
+      return Array.from(target?.querySelectorAll('button') ?? []).find(
+        btn => btn.textContent === 'Save'
+      ) as HTMLButtonElement;
+    };
+
+    const editLifecycleBtn = container.querySelector(
+      'button[aria-label="Edit Session lifecycle"]'
+    ) as HTMLButtonElement;
+
+    // Save without modifying either field -> keeps both unset and keeps Default labels.
+    await act(async () => {
+      editLifecycleBtn.click();
+    });
+    await act(async () => {
+      getLifecycleSaveBtn().click();
+    });
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    const unchangedExecConfig =
+      updateSpy.mock.calls[0][1].environmentConfig?.executionConfig;
+    expect(unchangedExecConfig?.idleTtl).toBeUndefined();
+    expect(unchangedExecConfig?.ttl).toBeUndefined();
+    expect(getRowValue('Max idle time')).toBe('Default: 60 minutes');
+    expect(getRowValue('Max session time')).toBe('Default: 3 days');
+
+    // Override only Max idle time to 45 minutes -> idleTtl saved, ttl remains unset.
+    await act(async () => {
+      editLifecycleBtn.click();
+    });
+    const idleQtyInput = document.body.querySelector(
+      '#edit-max-idle-time-quantity'
+    ) as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value'
+    )?.set;
+    await act(async () => {
+      setter?.call(idleQtyInput, '45');
+      idleQtyInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      getLifecycleSaveBtn().click();
+    });
+
+    expect(updateSpy).toHaveBeenCalledTimes(2);
+    const updatedExecConfig =
+      updateSpy.mock.calls[1][1].environmentConfig?.executionConfig;
+    expect(updatedExecConfig?.idleTtl).toBe('2700s');
+    expect(updatedExecConfig?.ttl).toBeUndefined();
+    expect(getRowValue('Max idle time')).toBe('45 mins');
+    expect(getRowValue('Max session time')).toBe('Default: 3 days');
   });
 });
