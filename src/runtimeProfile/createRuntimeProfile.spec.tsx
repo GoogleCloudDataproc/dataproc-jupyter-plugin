@@ -228,6 +228,7 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     expect(getFieldValue('Maximum executors')).toBe('1000');
     expect(getFieldValue('Metastore')).toBe('Lakehouse runtime catalog');
     expect(getFieldValue('Hive endpoint')).toBe('Disabled');
+    expect(getFieldValue('Execution identity')).toBe('User account');
     expect(getFieldValue('Maximum idle time')).toBe('None');
     expect(getFieldValue('Maximum session time')).toBe('None');
   });
@@ -884,7 +885,10 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
       expect.objectContaining({
         region: 'us-central1',
         tier: 'Premium',
-        executorConfig: { executorType: 'general', machineType: 'highmem-4' }
+        executorConfig: { executorType: 'general', machineType: 'highmem-4' },
+        networkAndSecurityConfig: expect.objectContaining({
+          executionIdentity: 'user_account'
+        })
       }),
       undefined,
       'us-central1'
