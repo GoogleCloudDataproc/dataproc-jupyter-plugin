@@ -26,9 +26,7 @@ test.describe('Settings Menu', () => {
     const cloudSettings = page.getByText('Google Cloud Settings');
     await cloudSettings.click();
 
-    await expect(
-      page.getByText('Google Cloud Project Settings')
-    ).toBeVisible();
+    await expect(page.getByText('Google Cloud Project Settings')).toBeVisible();
   });
 
   test('Can change project', async ({ page }) => {
@@ -69,5 +67,33 @@ test.describe('Settings Menu', () => {
     const sparkTab = page.locator('.settings-tab').filter({ hasText: 'Spark' });
     await expect(commonTab).toBeVisible();
     await expect(sparkTab).toBeVisible();
+  });
+
+  test('Renders ConfigSelection when enable_runtime_template_integration flag is true', async ({
+    page
+  }) => {
+    // Mock the settings API response to enable the legacy runtime template UI
+    await page.route('**/dataproc-plugin/settings*', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ enable_runtime_template_integration: true })
+      });
+    });
+
+    await page
+      .getByLabel('main menu', { exact: true })
+      .getByText('Settings')
+      .click();
+    const cloudSettings = page.getByText('Google Cloud Settings');
+    await cloudSettings.click();
+
+    // Ensure the main configuration form title is visible (rendered by ConfigSelection)
+    const projectHeader = page.getByText('Google Cloud Project Settings');
+    await expect(projectHeader).toBeVisible();
+
+    // ConfigSelection renders the legacy layout without the SettingsLayout sidebar tabs
+    const settingsTabs = page.locator('.settings-tab');
+    await expect(settingsTabs).toHaveCount(0);
   });
 });

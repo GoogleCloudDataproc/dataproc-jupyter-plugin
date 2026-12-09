@@ -38,20 +38,19 @@ test.describe('Runtime Profile UI', () => {
     ).toBeVisible();
 
     // Expand "Additional configuration" and open "Other customizations" drawer
-    await page.getByRole('button', { name: 'Additional configuration' }).click();
+    await page
+      .getByRole('button', { name: 'Additional configuration' })
+      .click();
     await page
       .getByRole('button', { name: 'Edit Other customizations' })
       .click();
 
     // --- Test Spark Properties (Others) ---
-    // Click "+ Add property" first
-    const addPropertyButton = page.getByRole('button', {
+    const propertiesSection = page.getByTestId('spark-properties-section');
+    const addPropertyButton = propertiesSection.getByRole('button', {
       name: '+ Add property'
     });
     await addPropertyButton.click();
-
-    // Find the container (parent of the button) to scope our search
-    const propertiesSection = addPropertyButton.locator('..');
 
     // Count existing keys to determine the new key number
     const propKeyCount = await propertiesSection.getByLabel(/Key \d+/).count();
@@ -72,12 +71,11 @@ test.describe('Runtime Profile UI', () => {
     await expect(propValueInput).toHaveValue(testPropValue);
 
     // --- Test Labels ---
-    // Click "+ Add label" first
-    const addLabelButton = page.getByRole('button', { name: '+ Add label' });
+    const labelsSection = page.getByTestId('labels-section');
+    const addLabelButton = labelsSection.getByRole('button', {
+      name: '+ Add label'
+    });
     await addLabelButton.click();
-
-    // Find the container (parent of the button) to scope our search
-    const labelsSection = addLabelButton.locator('..');
 
     // Count existing keys to determine the new key number
     const labelKeyCount = await labelsSection.getByLabel(/Key \d+/).count();
@@ -99,17 +97,14 @@ test.describe('Runtime Profile UI', () => {
     await page.getByRole('button', { name: 'Save' }).click();
 
     // Validate the saved property and label on the "Other customizations" section
-    const otherCustomizationsSection = page.locator(
-      '.section-detail-wrapper',
-      { hasText: 'Other customizations' }
-    );
+    const otherCustomizationsSection = page.locator('.section-detail-wrapper', {
+      hasText: 'Other customizations'
+    });
     await expect(
       otherCustomizationsSection.getByText(`${testPropKey}: ${testPropValue}`)
     ).toBeVisible();
     await expect(
-      otherCustomizationsSection.getByText(
-        `${testLabelKey}: ${testLabelValue}`
-      )
+      otherCustomizationsSection.getByText(`${testLabelKey}: ${testLabelValue}`)
     ).toBeVisible();
   });
 });

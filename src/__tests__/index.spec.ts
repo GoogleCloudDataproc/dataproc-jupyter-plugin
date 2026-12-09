@@ -536,11 +536,50 @@ describe('extension index.ts comprehensive test suite', () => {
       );
     });
 
-    it('should register and execute create-runtime-template-component command', () => {
+    it('should not register create-runtime-template-component command by default', () => {
+      expect(
+        commandsMap.get('create-runtime-template-component')
+      ).toBeUndefined();
+    });
+
+    it('should register and execute create-runtime-template-component command when runtime template integration is enabled', async () => {
+      commandsMap.clear();
+      (appMock.commands.addCommand as jest.Mock).mockClear();
+      (appMock.shell.add as jest.Mock).mockClear();
+      (requestAPI as jest.Mock).mockImplementation((endpoint: string) => {
+        if (endpoint === 'settings') {
+          return Promise.resolve({
+            enable_bigquery_integration: true,
+            enable_metastore_integration: true,
+            enable_cloud_storage_integration: true,
+            enable_runtime_template_integration: true
+          });
+        }
+        return Promise.resolve({});
+      });
+
+      await (extension.activate as any)(
+        appMock,
+        factoryMock,
+        defaultFileBrowserMock,
+        launcherMock,
+        mainMenuMock,
+        labShellMock,
+        notebookTrackerMock,
+        themeManagerMock,
+        settingRegistryMock,
+        documentManagerMock
+      );
+
       const command = commandsMap.get('create-runtime-template-component');
       expect(command).toBeDefined();
       expect(command.caption).toBe('Create a new runtime template');
       expect(command.label).toBe('New Runtime Template');
+      expect(command.icon({ isPalette: true })).toBeNull();
+      expect(command.icon({ isPalette: false })).toBeDefined();
+      expect(
+        commandsMap.get('create-runtime-profile-component')
+      ).toBeUndefined();
 
       command.execute();
       expect(RuntimeTemplate).toHaveBeenCalledWith(
@@ -723,10 +762,6 @@ describe('extension index.ts comprehensive test suite', () => {
     });
 
     it('should filter icon when isPalette is true on commands with icon functions', () => {
-      const templateCmd = commandsMap.get('create-runtime-template-component');
-      expect(templateCmd.icon({ isPalette: true })).toBeNull();
-      expect(templateCmd.icon({ isPalette: false })).toBeDefined();
-
       const profileCmd = commandsMap.get('create-runtime-profile-component');
       expect(profileCmd.icon({ isPalette: true })).toBeNull();
       expect(profileCmd.icon({ isPalette: false })).toBeDefined();
@@ -842,8 +877,10 @@ describe('extension index.ts comprehensive test suite', () => {
       );
     });
 
-    it('should add create-runtime-template-component to launcher when runtime template integration is enabled', async () => {
+    it('should add create-runtime-template-component to launcher and commands when runtime template integration is enabled', async () => {
       launcherMock.add.mockClear();
+      (appMock.commands.addCommand as jest.Mock).mockClear();
+      commandsMap.clear();
       (requestAPI as jest.Mock).mockImplementation((endpoint: string) => {
         if (endpoint === 'settings') {
           return Promise.resolve({
@@ -869,6 +906,15 @@ describe('extension index.ts comprehensive test suite', () => {
         documentManagerMock
       );
 
+      expect(appMock.commands.addCommand).toHaveBeenCalledWith(
+        'create-runtime-template-component',
+        expect.any(Object)
+      );
+      expect(appMock.commands.addCommand).not.toHaveBeenCalledWith(
+        'create-runtime-profile-component',
+        expect.any(Object)
+      );
+      expect(commandsMap.has('create-runtime-profile-component')).toBe(false);
       expect(launcherMock.add).toHaveBeenCalledWith(
         expect.objectContaining({
           command: 'create-runtime-template-component',

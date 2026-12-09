@@ -3916,7 +3916,10 @@ export const OtherCustomizationEditDrawer: React.FC<
       }
     >
       {/* Spark Properties Section */}
-      <div className="edit-drawer-field-group">
+      <div
+        className="edit-drawer-field-group"
+        data-testid="spark-properties-section"
+      >
         <div className="edit-drawer-section-heading">Spark properties</div>
         <div className="edit-drawer-helper-text">
           Custom Spark properties applied to every workload that runs on this
@@ -4007,7 +4010,7 @@ export const OtherCustomizationEditDrawer: React.FC<
       </div>
 
       {/* Labels Section */}
-      <div className="edit-drawer-field-group">
+      <div className="edit-drawer-field-group" data-testid="labels-section">
         <div className="edit-drawer-section-heading">Labels</div>
         <div className="edit-drawer-helper-text">
           A list of key:value pairs to attach to the session template for

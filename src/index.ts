@@ -642,24 +642,26 @@ const extension: JupyterFrontEndPlugin<void> = {
 
     const createRuntimeTemplateComponentCommand =
       'create-runtime-template-component';
-    commands.addCommand(createRuntimeTemplateComponentCommand, {
-      caption: 'Create a new runtime template',
-      label: 'New Runtime Template',
-      // @ts-ignore jupyter lab icon command issue
-      icon: args => (args['isPalette'] ? null : iconAddRuntime),
-      execute: () => {
-        const content = new RuntimeTemplate(
-          app as JupyterLab,
-          launcher as ILauncher,
-          themeManager,
-          settingRegistry
-        );
-        const widget = new MainAreaWidget<RuntimeTemplate>({ content });
-        widget.title.label = 'Runtime template';
-        widget.title.icon = iconServerless;
-        app.shell.add(widget, 'main');
-      }
-    });
+    if (runtimeTemplateUiEnabled) {
+      commands.addCommand(createRuntimeTemplateComponentCommand, {
+        caption: 'Create a new runtime template',
+        label: 'New Runtime Template',
+        // @ts-ignore jupyter lab icon command issue
+        icon: args => (args['isPalette'] ? null : iconAddRuntime),
+        execute: () => {
+          const content = new RuntimeTemplate(
+            app as JupyterLab,
+            launcher as ILauncher,
+            themeManager,
+            settingRegistry
+          );
+          const widget = new MainAreaWidget<RuntimeTemplate>({ content });
+          widget.title.label = 'Runtime template';
+          widget.title.icon = iconServerless;
+          app.shell.add(widget, 'main');
+        }
+      });
+    }
 
     const createRuntimeProfileComponentCommand =
       'create-runtime-profile-component';
