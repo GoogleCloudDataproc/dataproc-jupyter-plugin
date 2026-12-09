@@ -1799,6 +1799,31 @@ describe('runtimeProfileMapper', () => {
       expect(clearedCustomSa.environmentConfig?.executionConfig).toEqual({
         subnetworkUri: 'default'
       });
+
+      const snakeCaseSaProfile = {
+        name: 'projects/test-project/locations/us-central1/sessionTemplates/sa-snake-profile',
+        jupyterSession: { displayName: 'SA Snake Profile', kernel: 'PYTHON' },
+        runtimeConfig: { version: '2.3' },
+        environmentConfig: {
+          executionConfig: {
+            subnetworkUri: 'default',
+            serviceAccount: 'runner@test-project.iam.gserviceaccount.com',
+            authentication_config: {
+              user_workload_authentication_type: 'SERVICE_ACCOUNT'
+            }
+          }
+        }
+      } as unknown as IRuntimeProfileTemplate;
+
+      const clearedSnakeCaseSa = saveEdits(snakeCaseSaProfile, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          serviceAccount: ''
+        };
+      });
+      expect(clearedSnakeCaseSa.environmentConfig?.executionConfig).toEqual({
+        subnetworkUri: 'default'
+      });
     });
 
     it('rewrites only the network and security setting the user changed', () => {

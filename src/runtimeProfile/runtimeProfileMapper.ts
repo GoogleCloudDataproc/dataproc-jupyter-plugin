@@ -2471,13 +2471,16 @@ export function mapRuntimeProfileToSessionTemplateUpdate(
       write: serviceAccount => {
         setOrDelete(executionConfig, 'serviceAccount', serviceAccount);
         // Clearing serviceAccount while authenticationConfig is SERVICE_ACCOUNT
-        // fails Dataproc validation; omit it to use the default GCE SA.
-        if (
-          !serviceAccount &&
+        // fails Dataproc validation; omit both casing variants to use the
+        // default GCE SA.
+        const authType =
           executionConfig.authenticationConfig
-            ?.userWorkloadAuthenticationType === 'SERVICE_ACCOUNT'
-        ) {
+            ?.userWorkloadAuthenticationType ||
+          executionConfig.authentication_config
+            ?.user_workload_authentication_type;
+        if (!serviceAccount && authType === 'SERVICE_ACCOUNT') {
           delete executionConfig.authenticationConfig;
+          delete executionConfig.authentication_config;
         }
       }
     }

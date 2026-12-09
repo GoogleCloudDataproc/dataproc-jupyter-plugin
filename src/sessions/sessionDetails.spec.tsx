@@ -168,6 +168,29 @@ describe('SessionDetails execution identity display', () => {
     expect(rows.find(r => r.label === 'Service account')).toBeUndefined();
   });
 
+  it('displays Execution identity: User account for snake_case authentication_config END_USER_CREDENTIALS sessions', async () => {
+    await renderWithSession({
+      ...baseSession,
+      environmentConfig: {
+        ...baseSession.environmentConfig,
+        executionConfig: {
+          serviceAccount: '123456-compute@developer.gserviceaccount.com',
+          subnetworkUri: 'default',
+          authentication_config: {
+            user_workload_authentication_type: 'END_USER_CREDENTIALS'
+          }
+        }
+      }
+    });
+
+    const rows = getExecutionConfigRows();
+    expect(rows).toContainEqual({
+      label: 'Execution identity',
+      value: 'User account'
+    });
+    expect(rows.find(r => r.label === 'Service account')).toBeUndefined();
+  });
+
   it('displays Service account for explicit SERVICE_ACCOUNT sessions', async () => {
     await renderWithSession({
       ...baseSession,
