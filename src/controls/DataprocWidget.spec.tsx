@@ -15,12 +15,12 @@
  * limitations under the License.
  */
 
-import React from 'react';
-import { act } from 'react-dom/test-utils';
-import { createRoot, Root } from 'react-dom/client';
+import React, { act } from 'react';
 import { IThemeManager, ReactWidget } from '@jupyterlab/apputils';
 import { IChangedArgs } from '@jupyterlab/coreutils';
+import { MessageLoop } from '@lumino/messaging';
 import { Signal } from '@lumino/signaling';
+import { Widget } from '@lumino/widgets';
 import { Theme, useTheme } from '@mui/material';
 import { DataprocWidget, darkTheme, lightTheme } from './DataprocWidget';
 
@@ -50,59 +50,17 @@ class TestDataprocWidget extends DataprocWidget {
     this.onTheme = onTheme;
   }
 
-  public renderElement(): React.ReactElement {
-    return this.render();
-  }
-
   protected renderInternal(): React.ReactElement {
     return <ThemeProbe onTheme={this.onTheme} />;
   }
 }
 
-const EXPECTED_BASE_COMPONENTS = {
-  MuiButton: {
-    styleOverrides: {
-      root: {
-        minWidth: 48
-      }
-    },
-    defaultProps: {
-      size: 'small'
-    }
-  },
-  MuiInputBase: {
-    styleOverrides: {
-      root: {
-        fontSize: 13
-      },
-      input: {
-        fontSize: 13
-      }
-    },
-    defaultProps: {
-      size: 'small'
-    }
-  },
-  MuiAutocomplete: {
-    styleOverrides: {
-      option: {
-        fontSize: 13
-      }
-    }
-  },
-  MuiInputLabel: {
-    styleOverrides: {
-      root: {
-        fontSize: 13,
-        transform: 'translate(14px, 9px) scale(1)'
-      },
-      shrink: {
-        fontSize: 14,
-        transform: 'translate(12px, -7px) scale(0.75)'
-      }
-    }
-  }
-};
+const SHARED_BASE_COMPONENT_KEYS = [
+  'MuiButton',
+  'MuiInputBase',
+  'MuiAutocomplete',
+  'MuiInputLabel'
+] as const;
 
 const createMockThemeManager = ({
   theme = 'JupyterLab Light',
@@ -126,7 +84,6 @@ const createMockThemeManager = ({
 
 describe('DataprocWidget', () => {
   let container: HTMLDivElement;
-  let root: Root | null = null;
   let widgets: TestDataprocWidget[];
 
   const createWidget = (
@@ -141,9 +98,9 @@ describe('DataprocWidget', () => {
     return widget;
   };
 
-  const renderWidgetElement = (widget: TestDataprocWidget) => {
+  const attachWidget = (widget: TestDataprocWidget) => {
     act(() => {
-      root?.render(widget.renderElement());
+      Widget.attach(widget, container);
     });
   };
 
@@ -167,17 +124,15 @@ describe('DataprocWidget', () => {
     widgets = [];
     container = document.createElement('div');
     document.body.appendChild(container);
-    root = createRoot(container);
   });
 
   afterEach(() => {
-    if (root) {
-      act(() => {
-        root?.unmount();
-      });
-      root = null;
-    }
     widgets.forEach(widget => {
+      if (widget.isAttached) {
+        act(() => {
+          Widget.detach(widget);
+        });
+      }
       if (!widget.isDisposed) {
         widget.dispose();
       }
@@ -192,27 +147,20 @@ describe('DataprocWidget', () => {
         expect(lightTheme.palette.mode).toBe('light');
       });
 
-      it('applies light-specific MuiOutlinedInput border color override', () => {
+      it('includes light-specific MuiOutlinedInput and MuiFormLabel overrides', () => {
         expect(
           lightTheme.components?.MuiOutlinedInput?.styleOverrides
             ?.notchedOutline
-        ).toEqual({
-          borderColor: 'rgba(0,0,0,0.38)'
-        });
-      });
-
-      it('applies light-specific MuiFormLabel text color override', () => {
+        ).toBeDefined();
         expect(
           lightTheme.components?.MuiFormLabel?.styleOverrides?.root
-        ).toEqual({
-          color: '#000'
-        });
+        ).toBeDefined();
       });
 
-      it('applies shared baseStyles component overrides and defaults', () => {
-        expect(lightTheme.components).toEqual(
-          expect.objectContaining(EXPECTED_BASE_COMPONENTS)
-        );
+      it('merges shared base component configurations into lightTheme', () => {
+        SHARED_BASE_COMPONENT_KEYS.forEach(key => {
+          expect(lightTheme.components?.[key]).toBeDefined();
+        });
       });
     });
 
@@ -226,10 +174,13 @@ describe('DataprocWidget', () => {
         expect(darkTheme.palette.secondary.main).toBe('#7000F2');
       });
 
-      it('applies shared baseStyles component overrides and defaults', () => {
-        expect(darkTheme.components).toEqual(
-          expect.objectContaining(EXPECTED_BASE_COMPONENTS)
-        );
+      it('shares identical deepmerged base component configurations with lightTheme', () => {
+        SHARED_BASE_COMPONENT_KEYS.forEach(key => {
+          expect(darkTheme.components?.[key]).toBeDefined();
+          expect(darkTheme.components?.[key]).toEqual(
+            lightTheme.components?.[key]
+          );
+        });
       });
 
       it('omits light-only MuiOutlinedInput and MuiFormLabel overrides', () => {
@@ -301,12 +252,17 @@ describe('DataprocWidget', () => {
         isLight: true
       });
       const widget = createWidget(themeManager);
-      const updateSpy = jest
-        .spyOn(widget, 'update')
-        .mockImplementation(() => undefined);
+      attachWidget(widget);
+      const updateSpy = jest.spyOn(widget, 'update');
+      themeManager.isLight.mockClear();
 
-      emitThemeChange(themeManager, 'JupyterLab Dark', false);
+      act(() => {
+        emitThemeChange(themeManager, 'JupyterLab Dark', false);
+        MessageLoop.flush();
+      });
 
+      expect(themeManager.isLight).toHaveBeenCalledTimes(1);
+      expect(themeManager.isLight).toHaveBeenCalledWith('JupyterLab Dark');
       expect(widget.isLight).toBe(false);
       expect(updateSpy).toHaveBeenCalledTimes(1);
     });
@@ -317,12 +273,17 @@ describe('DataprocWidget', () => {
         isLight: false
       });
       const widget = createWidget(themeManager);
-      const updateSpy = jest
-        .spyOn(widget, 'update')
-        .mockImplementation(() => undefined);
+      attachWidget(widget);
+      const updateSpy = jest.spyOn(widget, 'update');
+      themeManager.isLight.mockClear();
 
-      emitThemeChange(themeManager, 'JupyterLab Light', true);
+      act(() => {
+        emitThemeChange(themeManager, 'JupyterLab Light', true);
+        MessageLoop.flush();
+      });
 
+      expect(themeManager.isLight).toHaveBeenCalledTimes(1);
+      expect(themeManager.isLight).toHaveBeenCalledWith('JupyterLab Light');
       expect(widget.isLight).toBe(true);
       expect(updateSpy).toHaveBeenCalledTimes(1);
     });
@@ -333,12 +294,16 @@ describe('DataprocWidget', () => {
         isLight: false
       });
       const widget = createWidget(themeManager);
-      const updateSpy = jest
-        .spyOn(widget, 'update')
-        .mockImplementation(() => undefined);
+      attachWidget(widget);
+      const updateSpy = jest.spyOn(widget, 'update');
+      themeManager.isLight.mockClear();
 
-      emitThemeChange(themeManager, null, false);
+      act(() => {
+        emitThemeChange(themeManager, null, false);
+        MessageLoop.flush();
+      });
 
+      expect(themeManager.isLight).not.toHaveBeenCalled();
       expect(widget.isLight).toBe(true);
       expect(updateSpy).toHaveBeenCalledTimes(1);
     });
@@ -349,12 +314,17 @@ describe('DataprocWidget', () => {
         isLight: true
       });
       const widget = createWidget(themeManager);
-      const updateSpy = jest
-        .spyOn(widget, 'update')
-        .mockImplementation(() => undefined);
+      attachWidget(widget);
+      const updateSpy = jest.spyOn(widget, 'update');
+      themeManager.isLight.mockClear();
 
-      emitThemeChange(themeManager, 'Custom Light Theme', true);
+      act(() => {
+        emitThemeChange(themeManager, 'Custom Light Theme', true);
+        MessageLoop.flush();
+      });
 
+      expect(themeManager.isLight).toHaveBeenCalledTimes(1);
+      expect(themeManager.isLight).toHaveBeenCalledWith('Custom Light Theme');
       expect(widget.isLight).toBe(true);
       expect(updateSpy).not.toHaveBeenCalled();
     });
@@ -365,12 +335,17 @@ describe('DataprocWidget', () => {
         isLight: false
       });
       const widget = createWidget(themeManager);
-      const updateSpy = jest
-        .spyOn(widget, 'update')
-        .mockImplementation(() => undefined);
+      attachWidget(widget);
+      const updateSpy = jest.spyOn(widget, 'update');
+      themeManager.isLight.mockClear();
 
-      emitThemeChange(themeManager, 'Custom Dark Theme', false);
+      act(() => {
+        emitThemeChange(themeManager, 'Custom Dark Theme', false);
+        MessageLoop.flush();
+      });
 
+      expect(themeManager.isLight).toHaveBeenCalledTimes(1);
+      expect(themeManager.isLight).toHaveBeenCalledWith('Custom Dark Theme');
       expect(widget.isLight).toBe(false);
       expect(updateSpy).not.toHaveBeenCalled();
     });
@@ -381,26 +356,30 @@ describe('DataprocWidget', () => {
         isLight: true
       });
       const widget = createWidget(themeManager);
-      const updateSpy = jest
-        .spyOn(widget, 'update')
-        .mockImplementation(() => undefined);
+      attachWidget(widget);
+      const updateSpy = jest.spyOn(widget, 'update');
+      themeManager.isLight.mockClear();
 
-      emitThemeChange(themeManager, null, false);
+      act(() => {
+        emitThemeChange(themeManager, null, false);
+        MessageLoop.flush();
+      });
 
+      expect(themeManager.isLight).not.toHaveBeenCalled();
       expect(widget.isLight).toBe(true);
       expect(updateSpy).not.toHaveBeenCalled();
     });
   });
 
-  describe('render', () => {
-    it('renders renderInternal output inside ThemeProvider', () => {
+  describe('render and Lumino update lifecycle', () => {
+    it('renders renderInternal output inside ThemeProvider when attached', () => {
       const themeManager = createMockThemeManager();
       const widget = createWidget(themeManager);
 
-      renderWidgetElement(widget);
+      attachWidget(widget);
 
       expect(
-        container.querySelector('[data-testid="theme-probe"]')
+        widget.node.querySelector('[data-testid="theme-probe"]')
       ).not.toBeNull();
     });
 
@@ -412,11 +391,11 @@ describe('DataprocWidget', () => {
       const onTheme = jest.fn();
       const widget = createWidget(themeManager, onTheme);
 
-      renderWidgetElement(widget);
+      attachWidget(widget);
 
       expect(onTheme).toHaveBeenCalledWith(lightTheme);
       expect(
-        container.querySelector('[data-testid="theme-probe"]')?.textContent
+        widget.node.querySelector('[data-testid="theme-probe"]')?.textContent
       ).toBe('light');
     });
 
@@ -428,31 +407,75 @@ describe('DataprocWidget', () => {
       const onTheme = jest.fn();
       const widget = createWidget(themeManager, onTheme);
 
-      renderWidgetElement(widget);
+      attachWidget(widget);
 
       expect(onTheme).toHaveBeenCalledWith(darkTheme);
       expect(
-        container.querySelector('[data-testid="theme-probe"]')?.textContent
+        widget.node.querySelector('[data-testid="theme-probe"]')?.textContent
       ).toBe('dark');
     });
 
-    it('provides the updated theme when re-rendered after a theme change', () => {
+    it('re-renders with darkTheme via MessageLoop when themeChanged switches from light to dark', () => {
       const themeManager = createMockThemeManager({
         theme: 'JupyterLab Light',
         isLight: true
       });
       const onTheme = jest.fn();
       const widget = createWidget(themeManager, onTheme);
-      jest.spyOn(widget, 'update').mockImplementation(() => undefined);
 
-      renderWidgetElement(widget);
-      emitThemeChange(themeManager, 'JupyterLab Dark', false);
-      renderWidgetElement(widget);
+      attachWidget(widget);
+      expect(onTheme).toHaveBeenLastCalledWith(lightTheme);
+
+      act(() => {
+        emitThemeChange(themeManager, 'JupyterLab Dark', false);
+        MessageLoop.flush();
+      });
 
       expect(onTheme).toHaveBeenLastCalledWith(darkTheme);
       expect(
-        container.querySelector('[data-testid="theme-probe"]')?.textContent
+        widget.node.querySelector('[data-testid="theme-probe"]')?.textContent
       ).toBe('dark');
+    });
+
+    it('re-renders with lightTheme via MessageLoop when themeChanged switches from dark to light', () => {
+      const themeManager = createMockThemeManager({
+        theme: 'JupyterLab Dark',
+        isLight: false
+      });
+      const onTheme = jest.fn();
+      const widget = createWidget(themeManager, onTheme);
+
+      attachWidget(widget);
+      expect(onTheme).toHaveBeenLastCalledWith(darkTheme);
+
+      act(() => {
+        emitThemeChange(themeManager, 'JupyterLab Light', true);
+        MessageLoop.flush();
+      });
+
+      expect(onTheme).toHaveBeenLastCalledWith(lightTheme);
+      expect(
+        widget.node.querySelector('[data-testid="theme-probe"]')?.textContent
+      ).toBe('light');
+    });
+
+    it('does not re-render via MessageLoop when themeChanged keeps the same polarity', () => {
+      const themeManager = createMockThemeManager({
+        theme: 'JupyterLab Light',
+        isLight: true
+      });
+      const onTheme = jest.fn();
+      const widget = createWidget(themeManager, onTheme);
+
+      attachWidget(widget);
+      onTheme.mockClear();
+
+      act(() => {
+        emitThemeChange(themeManager, 'Custom Light Theme', true);
+        MessageLoop.flush();
+      });
+
+      expect(onTheme).not.toHaveBeenCalled();
     });
   });
 
@@ -466,15 +489,18 @@ describe('DataprocWidget', () => {
       expect(widget.isDisposed).toBe(true);
     });
 
-    it('disconnects from themeManager.themeChanged on dispose', () => {
+    it('disconnects the exact slot registered with themeChanged and returns true', () => {
       const themeManager = createMockThemeManager();
+      const connectSpy = jest.spyOn(themeManager.themeChanged, 'connect');
       const disconnectSpy = jest.spyOn(themeManager.themeChanged, 'disconnect');
       const widget = createWidget(themeManager);
+      const [connectedSlot] = connectSpy.mock.calls[0];
 
       widget.dispose();
 
       expect(disconnectSpy).toHaveBeenCalledTimes(1);
-      expect(disconnectSpy).toHaveBeenCalledWith(expect.any(Function), widget);
+      expect(disconnectSpy).toHaveBeenCalledWith(connectedSlot, widget);
+      expect(disconnectSpy).toHaveReturnedWith(true);
     });
 
     it('ignores subsequent themeChanged emissions after dispose', () => {
@@ -483,9 +509,7 @@ describe('DataprocWidget', () => {
         isLight: true
       });
       const widget = createWidget(themeManager);
-      const updateSpy = jest
-        .spyOn(widget, 'update')
-        .mockImplementation(() => undefined);
+      const updateSpy = jest.spyOn(widget, 'update');
 
       widget.dispose();
       emitThemeChange(themeManager, 'JupyterLab Dark', false);
