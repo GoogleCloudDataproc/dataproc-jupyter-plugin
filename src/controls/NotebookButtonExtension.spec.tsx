@@ -46,7 +46,7 @@ jest.mock('@jupyter/react-components', () => ({
   Button: () => null
 }));
 
-// Mock ../handler/handler to prevent ../utils/const's module-level gcpServiceUrls IIFE from making API calls.
+
 jest.mock('../handler/handler', () => ({
   requestAPI: jest.fn().mockResolvedValue({
     dataproc_url: 'https://dataproc.googleapis.com/',
