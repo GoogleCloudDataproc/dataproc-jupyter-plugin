@@ -446,15 +446,9 @@ describe('NotebookButtonExtension', () => {
         '.kernel-status-value'
       ) as HTMLElement;
 
-      // Capture the color assigned to style.color directly because getStatusColor('initializing')
-      // currently includes leading whitespace that jsdom's CSSStyleDeclaration ignores.
-      let assignedColor: string | undefined;
-      Object.defineProperty(valueEl.style, 'color', {
-        configurable: true,
-        set(value: string) {
-          assignedColor = value;
-        }
-      });
+      // Spy on the native style.color setter without blocking it, because getStatusColor('initializing')
+      // returns ' #455A64' (leading whitespace), which jsdom@20 / cssstyle@2.3 ignores instead of parsing.
+      const colorSetterSpy = jest.spyOn(valueEl.style, 'color', 'set');
 
       sessionContext.kernelDisplayStatus = 'initializing';
       sessionContext.statusChanged.emit('initializing');
@@ -462,7 +456,8 @@ describe('NotebookButtonExtension', () => {
 
       expect(labelEl.textContent).toBe('|');
       expect(valueEl.textContent).toBe('Initializing');
-      expect(assignedColor?.trim()).toBe('#455A64');
+      expect(colorSetterSpy).toHaveBeenCalledTimes(1);
+      expect(colorSetterSpy.mock.calls[0][0].trim()).toBe('#455A64');
     });
 
     it('clears divider and status text when kernel switches to Local', async () => {
