@@ -15,15 +15,25 @@
  * limitations under the License.
  */
 
-import React from 'react';
-import { act } from 'react-dom/test-utils';
+import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { DynamicDropdown } from './DynamicDropdown';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// Mock ../utils/const to prevent its module-level gcpServiceUrls IIFE from invoking requestAPI.
-jest.mock('../utils/const', () => ({}));
+jest.mock('../handler/handler', () => ({
+  requestAPI: jest.fn(() =>
+    Promise.resolve({
+      dataproc_url: 'https://dataproc.googleapis.com/',
+      compute_url: 'https://compute.googleapis.com/compute',
+      metastore_url: 'https://metastore.googleapis.com/',
+      cloudkms_url: 'https://cloudkms.googleapis.com/',
+      cloudresourcemanager_url: 'https://cloudresourcemanager.googleapis.com/',
+      datacatalog_url: 'https://datacatalog.googleapis.com/',
+      storage_url: 'https://storage.googleapis.com/'
+    })
+  )
+}));
 
 const DEBOUNCE_DELAY_MS = 500;
 
@@ -108,6 +118,7 @@ describe('DynamicDropdown', () => {
       root = null;
     }
     container.remove();
+    jest.clearAllTimers();
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
@@ -174,6 +185,30 @@ describe('DynamicDropdown', () => {
         'project-b',
         'selectOption',
         { option: 'project-b' }
+      );
+    });
+
+    it('invokes onChange with null when the clear button is clicked', async () => {
+      const mockOnChange = jest.fn();
+      await renderDropdown({ value: 'project-a', onChange: mockOnChange });
+      await advanceDebounce();
+
+      const clearButton = container.querySelector(
+        'button[aria-label="Clear"]'
+      ) as HTMLButtonElement | null;
+      expect(clearButton).not.toBeNull();
+
+      await act(async () => {
+        clearButton?.click();
+        await Promise.resolve();
+      });
+
+      expect(mockOnChange).toHaveBeenCalledTimes(1);
+      expect(mockOnChange).toHaveBeenCalledWith(
+        expect.anything(),
+        null,
+        'clear',
+        undefined
       );
     });
   });
@@ -299,13 +334,18 @@ describe('DynamicDropdown', () => {
     });
 
     it('does not prepend value when value is an empty string', async () => {
-      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const warnSpy = jest
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
       mockFetchFunc.mockResolvedValueOnce(['project-a', 'project-b']);
       await renderDropdown({ value: '' });
       await advanceDebounce();
       await openDropdown();
 
       expect(getOptionTexts()).toEqual(['project-a', 'project-b']);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('None of the options match with `""`.')
+      );
     });
 
     it('does not prepend value when value is null', async () => {
@@ -318,7 +358,9 @@ describe('DynamicDropdown', () => {
     });
 
     it('updates the hoisted value on open when the value prop changes after mount', async () => {
-      jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const warnSpy = jest
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
       mockFetchFunc.mockResolvedValueOnce(['project-a', 'project-b']);
       await renderDropdown({ value: null });
       await advanceDebounce();
@@ -331,6 +373,22 @@ describe('DynamicDropdown', () => {
         'project-a',
         'project-b'
       ]);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'None of the options match with `"updated-project"`.'
+        )
+      );
+    });
+
+    it('un-hoists a previously hoisted value on open when value changes to null', async () => {
+      mockFetchFunc.mockResolvedValueOnce(['project-a', 'project-b']);
+      await renderDropdown({ value: 'custom-project' });
+      await advanceDebounce();
+
+      await renderDropdown({ value: null });
+      await openDropdown();
+
+      expect(getOptionTexts()).toEqual(['project-a', 'project-b']);
     });
   });
 });
