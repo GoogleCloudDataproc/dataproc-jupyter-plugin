@@ -185,6 +185,14 @@ export const JOB_FIELDS_EXCLUDED = ['queryList', 'properties', 'args'];
 export const BATCH_FIELDS_EXCLUDED = ['queryList', 'properties'];
 export const KEY_MESSAGE =
   'Example format:projects/<project-name>/locations/<location-name>/keyRings/<keyring-name>/cryptoKeys/<key-name>';
+export const SHARED_SUBNETWORK_URI_MESSAGE =
+  'Example format: projects/<host-project>/regions/<region>/subnetworks/<subnetwork>';
+export const SHARED_SUBNETWORK_URI_REGEX =
+  /^projects\/[a-z0-9](?:[a-z0-9.:-]*[a-z0-9])?\/regions\/[a-z][a-z0-9-]*[a-z0-9]\/subnetworks\/[a-z](?:[-a-z0-9]{0,61}[a-z0-9])?$/;
+export const isValidSharedSubnetworkUri = (value: string): boolean => {
+  const trimmed = value.trim();
+  return !trimmed.includes('..') && SHARED_SUBNETWORK_URI_REGEX.test(trimmed);
+};
 export enum HTTP_METHOD {
   GET = 'GET',
   POST = 'POST'
