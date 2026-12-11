@@ -150,10 +150,21 @@ describe('TableData', () => {
     expect(props.prepareRow).toHaveBeenCalledWith(pageRows[0]);
   });
 
+  const spySuppressingDomNestingWarning = () => {
+    const originalConsoleError = console.error;
+    return jest.spyOn(console, 'error').mockImplementation((...args) => {
+      if (
+        typeof args[0] === 'string' &&
+        args[0].includes('validateDOMNesting')
+      ) {
+        return;
+      }
+      originalConsoleError(...args);
+    });
+  };
+
   it('renders default loading spinner when isLoading is true', () => {
-    const consoleErrorSpy = jest
-      .spyOn(console, 'error')
-      .mockImplementation(() => undefined);
+    const consoleErrorSpy = spySuppressingDomNestingWarning();
     const props = makeProps({ isLoading: true, fromPage: 'Batches' });
 
     try {
@@ -175,9 +186,7 @@ describe('TableData', () => {
   });
 
   it('uses spin-loader-preview-data class when isLoading is true on Preview page', () => {
-    const consoleErrorSpy = jest
-      .spyOn(console, 'error')
-      .mockImplementation(() => undefined);
+    const consoleErrorSpy = spySuppressingDomNestingWarning();
     const props = makeProps({ isLoading: true, fromPage: 'Preview' });
 
     try {
