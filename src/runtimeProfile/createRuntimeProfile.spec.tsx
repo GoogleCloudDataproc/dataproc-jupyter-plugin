@@ -4440,4 +4440,185 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     expect(container.querySelector('.signin-google-icon')).not.toBeNull();
     expect(container.querySelector('form.runtime-profile-form')).toBeNull();
   });
+
+  it('allows manual Shared VPC subnetwork URI entry when least-privilege discovery returns empty subnetworks', async () => {
+    jest.spyOn(mockService, 'getSubnetworks').mockResolvedValue([]);
+    jest.spyOn(mockService, 'getNetworks').mockResolvedValue([]);
+    const sharedVpcSpy = jest
+      .spyOn(mockService, 'getSharedVpcSubnetworks')
+      .mockResolvedValue({ hostProjectId: '', subnetworks: [] });
+    const createSpy = jest
+      .spyOn(mockService, 'createRuntimeProfile')
+      .mockResolvedValue({
+        name: 'created-profile',
+        displayName: 'Created profile',
+        region: 'us-central1'
+      });
+
+    await act(async () => {
+      root.render(<CreateRuntimeProfileComponent service={mockService} />);
+    });
+
+    // Main Create button is initially disabled because default project subnetwork is unavailable
+    const submitButton = container.querySelector(
+      'button[type="submit"]'
+    ) as HTMLButtonElement;
+    expect(submitButton.disabled).toBe(true);
+
+    // Open Network and security edit drawer via the warning banner button
+    const configureNetworkBtn = container.querySelector(
+      '.additional-config-warning-btn'
+    ) as HTMLButtonElement;
+    expect(configureNetworkBtn).not.toBeNull();
+    await act(async () => {
+      configureNetworkBtn.click();
+    });
+
+    // Switch to 'Networks shared from host project'
+    const sharedRadio = document.body.querySelector(
+      '#edit-network-source-shared'
+    ) as HTMLInputElement;
+    await act(async () => {
+      sharedRadio.click();
+    });
+    expect(sharedVpcSpy).toHaveBeenCalledTimes(1);
+
+    const getSaveBtn = () =>
+      Array.from(
+        document.body.querySelectorAll('.edit-drawer-footer button')
+      ).find(b => b.textContent?.trim() === 'Save') as HTMLButtonElement;
+    expect(getSaveBtn().disabled).toBe(true);
+
+    // Switch to 'Enter subnetwork URI manually'
+    const manualRadio = document.body.querySelector(
+      '#edit-shared-subnetwork-mode-manual'
+    ) as HTMLInputElement;
+    expect(manualRadio).not.toBeNull();
+    await act(async () => {
+      manualRadio.click();
+    });
+    expect(getSaveBtn().disabled).toBe(true);
+
+    const uriInput = document.body.querySelector(
+      '#edit-shared-subnetwork-uri'
+    ) as HTMLInputElement;
+    expect(uriInput).not.toBeNull();
+
+    const nativeSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )?.set;
+
+    // Invalid URI (and path traversal attempt) keeps Save disabled
+    await act(async () => {
+      nativeSetter?.call(
+        uriInput,
+        'projects/../regions/europe-west1/subnetworks/bad'
+      );
+      uriInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(getSaveBtn().disabled).toBe(true);
+
+    // Valid full Shared VPC subnetwork URI enables Save
+    const validUri =
+      'projects/sc-8216-host-dev/regions/europe-west1/subnetworks/shared-subnet-1';
+    await act(async () => {
+      nativeSetter?.call(uriInput, validUri);
+      uriInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(getSaveBtn().disabled).toBe(false);
+
+    await act(async () => {
+      getSaveBtn().click();
+    });
+
+    // Main Create button is now enabled
+    expect(submitButton.disabled).toBe(false);
+
+    // Reopening the drawer preserves manual mode & URI without calling discovery again
+    const editButtons = container.querySelectorAll(
+      '.section-detail-edit-button'
+    );
+    await act(async () => {
+      (editButtons[4] as HTMLButtonElement).click();
+    });
+    expect(sharedVpcSpy).toHaveBeenCalledTimes(1);
+    const reopenedUriInput = document.body.querySelector(
+      '#edit-shared-subnetwork-uri'
+    ) as HTMLInputElement;
+    expect(reopenedUriInput?.value).toBe(validUri);
+    expect(getSaveBtn().disabled).toBe(false);
+
+    await act(async () => {
+      getSaveBtn().click();
+    });
+
+    // Submit form and verify full Shared VPC subnetwork URI is passed to service
+    await act(async () => {
+      submitButton.click();
+    });
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    const submittedPayload = createSpy.mock.calls[0][0];
+    expect(submittedPayload.networkAndSecurityConfig?.networkSource).toBe(
+      'shared_from_host'
+    );
+    expect(submittedPayload.networkAndSecurityConfig?.sharedSubnetwork).toBe(
+      validUri
+    );
+    expect(submittedPayload.networkAndSecurityConfig?.hostProjectId).toBe(
+      'sc-8216-host-dev'
+    );
+  });
+
+  it('preserves existing Shared VPC hostProjectId and subnetwork in edit mode when discovery fails', async () => {
+    const sharedVpcSpy = jest
+      .spyOn(mockService, 'getSharedVpcSubnetworks')
+      .mockResolvedValue({ hostProjectId: '', subnetworks: [] });
+
+    const existingSharedVpcProfile: IRuntimeProfileTemplate = {
+      name: 'projects/sc-20056-data-engine-dev/locations/europe-west1/sessionTemplates/shared-vpc-tpl',
+      jupyterSession: { displayName: 'Shared VPC Template' },
+      runtimeConfig: { version: '2.3' },
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri:
+            'projects/sc-8216-host-dev/regions/europe-west1/subnetworks/existing-shared-sub'
+        }
+      }
+    };
+
+    await act(async () => {
+      root.render(
+        <CreateRuntimeProfileComponent
+          service={mockService}
+          mode="edit"
+          profile={existingSharedVpcProfile}
+        />
+      );
+    });
+    await expandAdditionalConfig();
+
+    const editButtons = container.querySelectorAll(
+      '.section-detail-edit-button'
+    );
+    await act(async () => {
+      (editButtons[4] as HTMLButtonElement).click();
+    });
+
+    expect(sharedVpcSpy).toHaveBeenCalledTimes(1);
+    const getSaveBtn = () =>
+      Array.from(
+        document.body.querySelectorAll('.edit-drawer-footer button')
+      ).find(b => b.textContent?.trim() === 'Save') as HTMLButtonElement;
+
+    // Existing shared subnetwork and host project should be preserved instead of wiped out
+    expect(document.body.textContent).toContain(
+      'Networks shared from host project: "sc-8216-host-dev"'
+    );
+    const sharedSelect = document.body.querySelector(
+      '#edit-shared-subnetwork'
+    ) as HTMLElement;
+    expect(sharedSelect?.textContent).toBe('existing-shared-sub');
+    expect(getSaveBtn().disabled).toBe(false);
+  });
 });
