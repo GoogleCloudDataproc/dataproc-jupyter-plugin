@@ -1372,9 +1372,8 @@ export default function RuntimeProfileDetails({
   const executionConfig = currentProfile.environmentConfig?.executionConfig;
   const getProp = (key: string) => getPropertyValue(properties, key);
 
-  const encryptionType = executionConfig?.kmsKey
-    ? 'Customer-managed'
-    : 'Google-managed';
+  const rawKmsKey = executionConfig?.kmsKey?.trim() || '';
+  const encryptionType = rawKmsKey ? 'Cloud KMS' : 'Google-managed';
   const rawTier = getProp(DATAPROC_TIER_PROPERTY).trim().toLowerCase();
   const isPremiumTier =
     rawTier === 'premium' ||
@@ -1607,20 +1606,24 @@ export default function RuntimeProfileDetails({
       : LAKEHOUSE_RUNTIME_CATALOG
     : METASTORE_NONE;
   // A new default catalog is stored by name, an existing one by resource.
-  const hasHiveCatalog = Object.keys(properties).some(rawKey => {
-    const key = stripPropertyPrefix(rawKey);
-    if (!key.startsWith(LAKEHOUSE_CATALOG_PROPERTY_PREFIX)) {
-      return false;
-    }
-    const catalogName = key.slice(LAKEHOUSE_CATALOG_PROPERTY_PREFIX.length);
-    const catalogResource = properties[rawKey].trim();
-    const isDefaultIcebergCatalog =
-      Boolean(defaultLakehouseCatalog) &&
-      (catalogName === defaultLakehouseCatalog ||
-        catalogResource === defaultLakehouseCatalog);
-    return Boolean(catalogName) && !isDefaultIcebergCatalog;
-  });
-  const hiveEndpoint = hasHiveCatalog ? 'Enabled' : 'Disabled';
+  const hiveCatalogName = Object.keys(properties)
+    .map(rawKey => {
+      const key = stripPropertyPrefix(rawKey);
+      if (!key.startsWith(LAKEHOUSE_CATALOG_PROPERTY_PREFIX)) {
+        return '';
+      }
+      const catalogName = key.slice(LAKEHOUSE_CATALOG_PROPERTY_PREFIX.length);
+      const catalogResource = properties[rawKey].trim();
+      const isDefaultIcebergCatalog =
+        Boolean(defaultLakehouseCatalog) &&
+        (catalogName === defaultLakehouseCatalog ||
+          catalogResource === defaultLakehouseCatalog);
+      return isDefaultIcebergCatalog ? '' : catalogName;
+    })
+    .find(Boolean);
+  const hiveEndpoint = hiveCatalogName
+    ? `Enabled (${hiveCatalogName})`
+    : 'Disabled';
   const maxIdleTime =
     formatDurationTtl(executionConfig?.idleTtl) ||
     DEFAULT_MAX_IDLE_TIME_DISPLAY;
@@ -1710,7 +1713,8 @@ export default function RuntimeProfileDetails({
               }
             ]
           : []),
-        { label: 'Encryption type', value: encryptionType }
+        { label: 'Encryption type', value: encryptionType },
+        ...(rawKmsKey ? [{ label: 'Encryption key', value: rawKmsKey }] : [])
       ]
     },
     {

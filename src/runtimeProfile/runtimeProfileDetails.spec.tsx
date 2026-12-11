@@ -372,7 +372,10 @@ describe('RuntimeProfileDetails Component', () => {
       'https://us-central1-python.pkg.dev/my-proj/pypi'
     );
     expect(container.textContent).toContain('Standard');
-    expect(container.textContent).toContain('Customer-managed');
+    expect(container.textContent).toContain('Encryption typeCloud KMS');
+    expect(container.textContent).toContain(
+      'Encryption keyprojects/p/locations/l/keyRings/kr/cryptoKeys/k'
+    );
     expect(container.textContent).toContain('Disabled');
     expect(container.textContent).toContain('Enabled');
     expect(container.textContent).toContain('Off');
@@ -1851,7 +1854,7 @@ describe('RuntimeProfileDetails Component', () => {
           'dataproc.lakehouse.catalog.hive_cat': 'projects/p/catalogs/hive_cat'
         })
       )
-    ).toBe('Enabled');
+    ).toBe('Enabled (hive_cat)');
   });
 
   it('preserves serviceAccount and renders custom SA email and separate Network URI row on Runtime 3.0+ profiles without explicit auth type', async () => {

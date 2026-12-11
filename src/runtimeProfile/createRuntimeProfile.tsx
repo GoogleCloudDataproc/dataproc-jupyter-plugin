@@ -203,7 +203,8 @@ const RUNTIME_VERSION_DISPLAY_MAP: Record<string, string> = {
   '2.3': '2.3 LTS (Spark 3.5, Java 17, Scala 2.13)',
   '2.3 LTS (Spark 3.5.1, Python 3.12)':
     '2.3 LTS (Spark 3.5, Java 17, Scala 2.13)',
-  '3.0': '3.0 (Spark 4.0, Java 21, Scala 2.13)'
+  '3.0': '3.0 (Spark 4.0, Java 21, Scala 2.13)',
+  '4.0': '4.0 LTS (Spark 4.2, Java 25, Scala 2.13)'
 };
 
 export const generateRandomHex = (): string => {
@@ -446,9 +447,15 @@ export const formatMetastoreProperties = (
     const isHiveEnabled =
       config.hiveEndpointEnabled ??
       DEFAULT_METASTORE_CONFIG.hiveEndpointEnabled;
+    const hiveCatalog =
+      config.hiveCatalogName?.trim() || config.hiveCatalogId?.trim() || '';
     properties.push({
       label: 'Hive endpoint',
-      value: isHiveEnabled ? 'Enabled' : 'Disabled'
+      value: isHiveEnabled
+        ? hiveCatalog
+          ? `Enabled (${hiveCatalog})`
+          : 'Enabled'
+        : 'Disabled'
     });
   }
 
@@ -484,6 +491,16 @@ export const formatNetworkSecurityProperties = (
   const encryptionKey =
     config.encryption || DEFAULT_NETWORK_SECURITY_CONFIG.encryption || '';
   const isSharedNetwork = config.networkSource === 'shared_from_host';
+  const encryptionLabel =
+    ENCRYPTION_DISPLAY_MAP[encryptionKey] || encryptionKey;
+  let kmsKeyDisplay: string | undefined;
+  if (encryptionKey === 'customer_managed_key') {
+    if (config.kmsKeySelectionMode === 'manual') {
+      kmsKeyDisplay = config.kmsKeyName?.trim();
+    } else {
+      kmsKeyDisplay = config.cryptoKey?.trim() || config.kmsKeyName?.trim();
+    }
+  }
   return [
     {
       label: 'Execution identity',
@@ -503,7 +520,7 @@ export const formatNetworkSecurityProperties = (
     },
     {
       label: 'Encryption',
-      value: ENCRYPTION_DISPLAY_MAP[encryptionKey] || encryptionKey
+      value: kmsKeyDisplay || encryptionLabel
     }
   ];
 };

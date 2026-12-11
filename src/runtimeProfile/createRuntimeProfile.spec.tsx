@@ -2398,7 +2398,9 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
       );
       expect(getFieldValue('Execution identity')).toBe('User account');
       expect(getFieldValue('Network in this project')).toBe('default');
-      expect(getFieldValue('Encryption')).toBe('Customer managed');
+      expect(getFieldValue('Encryption')).toBe(
+        'projects/p/locations/l/keyRings/kr/cryptoKeys/k'
+      );
       expect(getFieldValue('Maximum idle time')).toBe('1 hour');
       expect(getFieldValue('Maximum session time')).toBe('3 days');
       expect(getFieldValue('Spark properties')).toBe(
