@@ -31,9 +31,10 @@ describe('ErrorPopup', () => {
       btn => btn.textContent === label
     );
 
-  const getContentText = (): string | null =>
-    document.body.querySelector('.MuiDialogContentText-root')?.textContent ??
-    null;
+  const getContentText = (): string | null => {
+    const dialog = document.body.querySelector('[role="dialog"]');
+    return dialog?.querySelector('p')?.textContent ?? null;
+  };
 
   beforeEach(() => {
     container = document.createElement('div');
