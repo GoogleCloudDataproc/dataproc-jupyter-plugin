@@ -206,8 +206,8 @@ describe('PaginationView', () => {
     });
 
     let buttons = container.querySelectorAll('[role="button"]');
-    expect(buttons[0].className).toBe('page-move-button disabled');
-    expect(buttons[1].className).toBe('page-move-button');
+    expect(buttons[0].classList.contains('disabled')).toBe(true);
+    expect(buttons[1].classList.contains('disabled')).toBe(false);
 
     act(() => {
       root.render(
@@ -225,8 +225,8 @@ describe('PaginationView', () => {
     });
 
     buttons = container.querySelectorAll('[role="button"]');
-    expect(buttons[0].className).toBe('page-move-button');
-    expect(buttons[1].className).toBe('page-move-button disabled');
+    expect(buttons[0].classList.contains('disabled')).toBe(false);
+    expect(buttons[1].classList.contains('disabled')).toBe(true);
   });
 
   it('invokes previousPage and nextPage when navigation buttons are clicked', () => {

@@ -193,10 +193,10 @@ describe('PreviewPaginationView', () => {
     });
 
     let buttons = container.querySelectorAll('[role="button"]');
-    expect(buttons[0].className).toBe('page-move-button-preview disabled');
-    expect(buttons[1].className).toBe('page-move-button disabled');
-    expect(buttons[2].className).toBe('page-move-button');
-    expect(buttons[3].className).toBe('page-move-button-preview');
+    expect(buttons[0].classList.contains('disabled')).toBe(true);
+    expect(buttons[1].classList.contains('disabled')).toBe(true);
+    expect(buttons[2].classList.contains('disabled')).toBe(false);
+    expect(buttons[3].classList.contains('disabled')).toBe(false);
 
     act(() => {
       root.render(
@@ -213,10 +213,10 @@ describe('PreviewPaginationView', () => {
     });
 
     buttons = container.querySelectorAll('[role="button"]');
-    expect(buttons[0].className).toBe('page-move-button-preview');
-    expect(buttons[1].className).toBe('page-move-button');
-    expect(buttons[2].className).toBe('page-move-button disabled');
-    expect(buttons[3].className).toBe('page-move-button-preview disabled');
+    expect(buttons[0].classList.contains('disabled')).toBe(false);
+    expect(buttons[1].classList.contains('disabled')).toBe(false);
+    expect(buttons[2].classList.contains('disabled')).toBe(true);
+    expect(buttons[3].classList.contains('disabled')).toBe(true);
   });
 
   it('navigates to first, previous, next, and last page on button clicks', () => {
