@@ -30,15 +30,9 @@ jest.mock('../handler/handler', () => ({
 }));
 
 jest.mock('./utils', () => ({
+  ...jest.requireActual('./utils'),
   authApi: jest.fn(),
   loggedFetch: jest.fn()
-}));
-
-jest.mock('./loggingService', () => ({
-  ...jest.requireActual('./loggingService'),
-  DataprocLoggingService: {
-    log: jest.fn()
-  }
 }));
 
 import React, { act } from 'react';
@@ -57,12 +51,12 @@ import { DataprocLoggingService, LOG_LEVEL } from './loggingService';
 
 const mockAuthApi = authApi as jest.Mock;
 const mockLoggedFetch = loggedFetch as jest.Mock;
-const mockLog = DataprocLoggingService.log as jest.Mock;
 
 describe('ViewLogs', () => {
   let container: HTMLDivElement;
   let root: Root;
   let windowOpenSpy: jest.SpyInstance;
+  let logSpy: jest.SpyInstance;
 
   const getButtons = (): HTMLDivElement[] =>
     Array.from(container.querySelectorAll('[role="button"]'));
@@ -78,6 +72,7 @@ describe('ViewLogs', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     windowOpenSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+    logSpy = jest.spyOn(DataprocLoggingService, 'log').mockResolvedValue('OK');
   });
 
   afterEach(() => {
@@ -86,6 +81,7 @@ describe('ViewLogs', () => {
     });
     container.remove();
     windowOpenSpy.mockRestore();
+    logSpy.mockRestore();
   });
 
   it('renders disabled VIEW SPARK LOGS button and visible VIEW CLOUD LOGS button when no targets are provided', () => {
@@ -444,7 +440,7 @@ describe('ViewLogs', () => {
         'Error listing clusters Details',
         fetchError
       );
-      expect(mockLog).toHaveBeenCalledWith(
+      expect(logSpy).toHaveBeenCalledWith(
         'Error listing clusters Details',
         LOG_LEVEL.ERROR
       );
