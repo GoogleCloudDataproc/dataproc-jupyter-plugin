@@ -257,11 +257,16 @@ describe('ImportErrorPopup', () => {
     ).toHaveLength(0);
   });
 
-  it('does not call onDelete when extracted dagId is empty', () => {
+  it('does not call onDelete when extracted dagId is empty or malformed', () => {
     const onDelete = jest.fn();
-    const emptyIdErrors = [
+    const malformedErrors = [
       {
         filename: '/home/airflow/gcs/dags/dag_.py',
+        timestamp: '2026-03-15T14:30:45Z',
+        stack_trace: 'Error trace'
+      },
+      {
+        filename: '/home/airflow/gcs/dags/simple.py',
         timestamp: '2026-03-15T14:30:45Z',
         stack_trace: 'Error trace'
       }
@@ -270,8 +275,8 @@ describe('ImportErrorPopup', () => {
     act(() => {
       root.render(
         <ImportErrorPopup
-          importErrorData={emptyIdErrors}
-          importErrorEntries={1}
+          importErrorData={malformedErrors}
+          importErrorEntries={2}
           importErrorPopupOpen={true}
           onClose={jest.fn()}
           onDelete={onDelete}
@@ -279,12 +284,13 @@ describe('ImportErrorPopup', () => {
       );
     });
 
-    const deleteButton = document.body.querySelector(
-      '[title="Delete"]'
-    ) as HTMLDivElement;
+    const deleteButtons = Array.from(
+      document.body.querySelectorAll('[title="Delete"]')
+    ) as HTMLDivElement[];
 
     act(() => {
-      deleteButton.click();
+      deleteButtons[0].click();
+      deleteButtons[1].click();
     });
 
     expect(onDelete).not.toHaveBeenCalled();
