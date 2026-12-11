@@ -1749,6 +1749,83 @@ describe('runtimeProfileMapper', () => {
       });
     });
 
+    it('omits authenticationConfig when switching to default GCE service account or clearing custom serviceAccount', () => {
+      const userAccountProfile: IRuntimeProfileTemplate = {
+        name: 'projects/test-project/locations/us-central1/sessionTemplates/euc-profile',
+        jupyterSession: { displayName: 'EUC Profile', kernel: 'PYTHON' },
+        runtimeConfig: { version: '2.3' },
+        environmentConfig: {
+          executionConfig: {
+            subnetworkUri: 'default',
+            authenticationConfig: {
+              userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+            }
+          }
+        }
+      };
+
+      const switchedToDefaultSa = saveEdits(userAccountProfile, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          executionIdentity: 'service_account',
+          serviceAccount: undefined
+        };
+      });
+      expect(switchedToDefaultSa.environmentConfig?.executionConfig).toEqual({
+        subnetworkUri: 'default'
+      });
+
+      const explicitCustomSaProfile: IRuntimeProfileTemplate = {
+        name: 'projects/test-project/locations/us-central1/sessionTemplates/sa-profile',
+        jupyterSession: { displayName: 'SA Profile', kernel: 'PYTHON' },
+        runtimeConfig: { version: '2.3' },
+        environmentConfig: {
+          executionConfig: {
+            subnetworkUri: 'default',
+            serviceAccount: 'runner@test-project.iam.gserviceaccount.com',
+            authenticationConfig: {
+              userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+            }
+          }
+        }
+      };
+
+      const clearedCustomSa = saveEdits(explicitCustomSaProfile, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          serviceAccount: ''
+        };
+      });
+      expect(clearedCustomSa.environmentConfig?.executionConfig).toEqual({
+        subnetworkUri: 'default'
+      });
+
+      const snakeCaseSaProfile = {
+        name: 'projects/test-project/locations/us-central1/sessionTemplates/sa-snake-profile',
+        jupyterSession: { displayName: 'SA Snake Profile', kernel: 'PYTHON' },
+        runtimeConfig: { version: '2.3' },
+        environmentConfig: {
+          executionConfig: {
+            subnetworkUri: 'default',
+            serviceAccount: 'runner@test-project.iam.gserviceaccount.com',
+            authentication_config: {
+              user_workload_authentication_type: 'SERVICE_ACCOUNT'
+            }
+          }
+        }
+      } as unknown as IRuntimeProfileTemplate;
+
+      const clearedSnakeCaseSa = saveEdits(snakeCaseSaProfile, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          serviceAccount: ''
+        };
+      });
+      expect(clearedSnakeCaseSa.environmentConfig?.executionConfig).toEqual({
+        subnetworkUri: 'default'
+      });
+    });
+
     it('rewrites only the network and security setting the user changed', () => {
       const body = saveEdits(savedProfile, payload => {
         payload.networkAndSecurityConfig = {

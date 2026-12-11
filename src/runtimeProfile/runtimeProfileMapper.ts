@@ -2446,26 +2446,43 @@ export function mapRuntimeProfileToSessionTemplateUpdate(
       build: networkConfig => networkConfig?.executionIdentity,
       write: executionIdentity => {
         delete executionConfig.authentication_config;
-        // Explicit, because the default depends on the runtime version.
+        const serviceAccount = buildServiceAccount(editedNetworkConfig);
+        // Dataproc rejects explicit SERVICE_ACCOUNT without a serviceAccount;
+        // omit authenticationConfig when using the default GCE service account.
         setOrDelete(
           executionConfig,
           'authenticationConfig',
-          executionIdentity
+          executionIdentity === 'user_account'
             ? {
-                userWorkloadAuthenticationType:
-                  executionIdentity === 'user_account'
-                    ? 'END_USER_CREDENTIALS'
-                    : 'SERVICE_ACCOUNT'
+                userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+              }
+            : executionIdentity === 'service_account' && serviceAccount
+            ? {
+                userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
               }
             : undefined
         );
+        setOrDelete(executionConfig, 'serviceAccount', serviceAccount);
       }
     },
     {
       fields: ['executionIdentity', 'serviceAccount'],
       build: buildServiceAccount,
-      write: serviceAccount =>
-        setOrDelete(executionConfig, 'serviceAccount', serviceAccount)
+      write: serviceAccount => {
+        setOrDelete(executionConfig, 'serviceAccount', serviceAccount);
+        // Clearing serviceAccount while authenticationConfig is SERVICE_ACCOUNT
+        // fails Dataproc validation; omit both casing variants to use the
+        // default GCE SA.
+        const authType =
+          executionConfig.authenticationConfig
+            ?.userWorkloadAuthenticationType ||
+          executionConfig.authentication_config
+            ?.user_workload_authentication_type;
+        if (!serviceAccount && authType === 'SERVICE_ACCOUNT') {
+          delete executionConfig.authenticationConfig;
+          delete executionConfig.authentication_config;
+        }
+      }
     }
   ];
   networkSettings.forEach(
