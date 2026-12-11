@@ -108,6 +108,12 @@ import {
 import {
   DEFAULT_INITIAL_EXECUTORS,
   DEFAULT_MAX_EXECUTORS,
+  DEFAULT_MAX_IDLE_TIME_DISPLAY,
+  DEFAULT_MAX_IDLE_TIME_QUANTITY,
+  DEFAULT_MAX_IDLE_TIME_UNIT,
+  DEFAULT_MAX_SESSION_TIME_DISPLAY,
+  DEFAULT_MAX_SESSION_TIME_QUANTITY,
+  DEFAULT_MAX_SESSION_TIME_UNIT,
   DEFAULT_MIN_EXECUTORS
 } from './runtimeProfileConstants';
 import { authApi } from '../utils/utils';
@@ -3570,6 +3576,24 @@ const parseDurationString = (
   return { quantity: Number.isNaN(quantity) ? defaultQty : quantity, unit };
 };
 
+const isExplicitLifecycleValue = (
+  quantity?: number,
+  rawString?: string
+): boolean => {
+  if (typeof quantity === 'number' && !Number.isNaN(quantity) && quantity > 0) {
+    return true;
+  }
+  const trimmed = rawString?.trim();
+  if (
+    !trimmed ||
+    trimmed.toLowerCase() === 'none' ||
+    /^default\s*:/i.test(trimmed)
+  ) {
+    return false;
+  }
+  return /^(\d+)\s*([a-zA-Z]+)?$/.test(trimmed);
+};
+
 export interface ISessionLifecycleEditDrawerProps {
   open: boolean;
   config: ISessionLifecycleConfig;
@@ -3580,22 +3604,30 @@ export interface ISessionLifecycleEditDrawerProps {
 export const SessionLifecycleEditDrawer: React.FC<
   ISessionLifecycleEditDrawerProps
 > = ({ open, config, onClose, onSave }) => {
-  const [idleQuantityInput, setIdleQuantityInput] = useState<string>('60');
-  const [idleUnit, setIdleUnit] = useState<TimeUnit>('minutes');
-  const [sessionQuantityInput, setSessionQuantityInput] = useState<string>('3');
-  const [sessionUnit, setSessionUnit] = useState<TimeUnit>('days');
+  const [idleQuantityInput, setIdleQuantityInput] = useState<string>(
+    String(DEFAULT_MAX_IDLE_TIME_QUANTITY)
+  );
+  const [idleUnit, setIdleUnit] = useState<TimeUnit>(
+    DEFAULT_MAX_IDLE_TIME_UNIT
+  );
+  const [sessionQuantityInput, setSessionQuantityInput] = useState<string>(
+    String(DEFAULT_MAX_SESSION_TIME_QUANTITY)
+  );
+  const [sessionUnit, setSessionUnit] = useState<TimeUnit>(
+    DEFAULT_MAX_SESSION_TIME_UNIT
+  );
 
   useEffect(() => {
     if (open) {
       const parsedIdle = parseDurationString(
         config.maxIdleTime,
-        config.maxIdleTimeQuantity ?? 60,
-        config.maxIdleTimeUnit ?? 'minutes'
+        config.maxIdleTimeQuantity ?? DEFAULT_MAX_IDLE_TIME_QUANTITY,
+        config.maxIdleTimeUnit ?? DEFAULT_MAX_IDLE_TIME_UNIT
       );
       const parsedSession = parseDurationString(
         config.maxSessionTime,
-        config.maxSessionTimeQuantity ?? 3,
-        config.maxSessionTimeUnit ?? 'days'
+        config.maxSessionTimeQuantity ?? DEFAULT_MAX_SESSION_TIME_QUANTITY,
+        config.maxSessionTimeUnit ?? DEFAULT_MAX_SESSION_TIME_UNIT
       );
       setIdleQuantityInput(
         String(config.maxIdleTimeQuantity ?? parsedIdle.quantity)
@@ -3628,14 +3660,35 @@ export const SessionLifecycleEditDrawer: React.FC<
     }
     const safeIdleQty = parseInt(idleQuantityInput.trim(), 10);
     const safeSessionQty = parseInt(sessionQuantityInput.trim(), 10);
+    const wasIdleOverridden = isExplicitLifecycleValue(
+      config.maxIdleTimeQuantity,
+      config.maxIdleTime
+    );
+    const wasSessionOverridden = isExplicitLifecycleValue(
+      config.maxSessionTimeQuantity,
+      config.maxSessionTime
+    );
+    const isIdleOverridden =
+      wasIdleOverridden ||
+      safeIdleQty !== DEFAULT_MAX_IDLE_TIME_QUANTITY ||
+      idleUnit !== DEFAULT_MAX_IDLE_TIME_UNIT;
+    const isSessionOverridden =
+      wasSessionOverridden ||
+      safeSessionQty !== DEFAULT_MAX_SESSION_TIME_QUANTITY ||
+      sessionUnit !== DEFAULT_MAX_SESSION_TIME_UNIT;
+
     onSave({
       ...config,
-      maxIdleTimeQuantity: safeIdleQty,
-      maxIdleTimeUnit: idleUnit,
-      maxIdleTime: `${safeIdleQty} ${idleUnit}`,
-      maxSessionTimeQuantity: safeSessionQty,
-      maxSessionTimeUnit: sessionUnit,
-      maxSessionTime: `${safeSessionQty} ${sessionUnit}`
+      maxIdleTimeQuantity: isIdleOverridden ? safeIdleQty : undefined,
+      maxIdleTimeUnit: isIdleOverridden ? idleUnit : undefined,
+      maxIdleTime: isIdleOverridden
+        ? `${safeIdleQty} ${idleUnit}`
+        : DEFAULT_MAX_IDLE_TIME_DISPLAY,
+      maxSessionTimeQuantity: isSessionOverridden ? safeSessionQty : undefined,
+      maxSessionTimeUnit: isSessionOverridden ? sessionUnit : undefined,
+      maxSessionTime: isSessionOverridden
+        ? `${safeSessionQty} ${sessionUnit}`
+        : DEFAULT_MAX_SESSION_TIME_DISPLAY
     });
   };
 

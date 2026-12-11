@@ -51,7 +51,9 @@ import {
   RuntimeEnvironmentEditDrawer,
   MetastoreEditDrawer,
   DEFAULT_METASTORE_CONFIG,
+  DEFAULT_SESSION_LIFECYCLE_CONFIG,
   formatMetastoreProperties,
+  formatSessionLifecycleProperties,
   AutoscalingEditDrawer,
   SessionLifecycleEditDrawer,
   OtherCustomizationEditDrawer,
@@ -228,8 +230,8 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     expect(getFieldValue('Maximum executors')).toBe('1000');
     expect(getFieldValue('Metastore')).toBe('Lakehouse runtime catalog');
     expect(getFieldValue('Hive endpoint')).toBe('Disabled');
-    expect(getFieldValue('Maximum idle time')).toBe('None');
-    expect(getFieldValue('Maximum session time')).toBe('None');
+    expect(getFieldValue('Maximum idle time')).toBe('Default: 60 minutes');
+    expect(getFieldValue('Maximum session time')).toBe('Default: 3 days');
   });
 
   it('expands and collapses Additional configuration on click and keyboard Enter/Space', async () => {
@@ -3075,8 +3077,8 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     });
 
     // 2. Session lifecycle drawer validation
-    expect(getFieldValue('Maximum idle time')).toBe('None');
-    expect(getFieldValue('Maximum session time')).toBe('None');
+    expect(getFieldValue('Maximum idle time')).toBe('Default: 60 minutes');
+    expect(getFieldValue('Maximum session time')).toBe('Default: 3 days');
     await act(async () => {
       (editButtons[5] as HTMLButtonElement).click();
     });
@@ -3120,7 +3122,7 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
       getSaveBtn().click();
     });
     expect(getFieldValue('Maximum idle time')).toBe('30 minutes');
-    expect(getFieldValue('Maximum session time')).toBe('3 days');
+    expect(getFieldValue('Maximum session time')).toBe('Default: 3 days');
 
     // 3. Other customizations drawer validation
     await act(async () => {
@@ -3146,6 +3148,85 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
       'Key is required'
     );
     expect(getSaveBtn()?.disabled).toBe(true);
+  });
+
+  it('keeps Default labels in Session lifecycle until individual values are overridden', async () => {
+    expect(
+      formatSessionLifecycleProperties(DEFAULT_SESSION_LIFECYCLE_CONFIG)
+    ).toEqual([
+      { label: 'Maximum idle time', value: 'Default: 60 minutes' },
+      { label: 'Maximum session time', value: 'Default: 3 days' }
+    ]);
+    expect(
+      formatSessionLifecycleProperties({
+        maxIdleTime: 'None',
+        maxSessionTime: ''
+      })
+    ).toEqual([
+      { label: 'Maximum idle time', value: 'Default: 60 minutes' },
+      { label: 'Maximum session time', value: 'Default: 3 days' }
+    ]);
+
+    await act(async () => {
+      root.render(<CreateRuntimeProfileComponent service={mockService} />);
+    });
+    await expandAdditionalConfig();
+
+    const editButtons = container.querySelectorAll(
+      '.section-detail-edit-button'
+    );
+    const getSaveBtn = () =>
+      Array.from(document.body.querySelectorAll('.edit-drawer-footer button'))
+        .filter(b => b.textContent?.trim() === 'Save')
+        .pop() as HTMLButtonElement;
+    const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value'
+    )?.set;
+
+    // 1. Open drawer and save without overriding either field -> Default labels stay.
+    await act(async () => {
+      (editButtons[5] as HTMLButtonElement).click();
+    });
+    await act(async () => {
+      getSaveBtn().click();
+    });
+    expect(getFieldValue('Maximum idle time')).toBe('Default: 60 minutes');
+    expect(getFieldValue('Maximum session time')).toBe('Default: 3 days');
+
+    // 2. Override only Max session time -> only Max session time loses Default label.
+    await act(async () => {
+      (editButtons[5] as HTMLButtonElement).click();
+    });
+    const sessionQtyInput = document.body.querySelector(
+      '#edit-max-session-time-quantity'
+    ) as HTMLInputElement;
+    await act(async () => {
+      nativeInputValueSetter?.call(sessionQtyInput, '5');
+      sessionQtyInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      getSaveBtn().click();
+    });
+    expect(getFieldValue('Maximum idle time')).toBe('Default: 60 minutes');
+    expect(getFieldValue('Maximum session time')).toBe('5 days');
+
+    // 3. Override Max idle time as well -> both values show without Default label.
+    await act(async () => {
+      (editButtons[5] as HTMLButtonElement).click();
+    });
+    const idleQtyInput = document.body.querySelector(
+      '#edit-max-idle-time-quantity'
+    ) as HTMLInputElement;
+    await act(async () => {
+      nativeInputValueSetter?.call(idleQtyInput, '45');
+      idleQtyInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      getSaveBtn().click();
+    });
+    expect(getFieldValue('Maximum idle time')).toBe('45 minutes');
+    expect(getFieldValue('Maximum session time')).toBe('5 days');
   });
 
   it('syncs autoscaling, session lifecycle, spark properties, and labels when initial* props update', async () => {
