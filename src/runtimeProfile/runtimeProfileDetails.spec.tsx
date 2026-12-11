@@ -372,7 +372,10 @@ describe('RuntimeProfileDetails Component', () => {
       'https://us-central1-python.pkg.dev/my-proj/pypi'
     );
     expect(container.textContent).toContain('Standard');
-    expect(container.textContent).toContain('Encryption typek');
+    expect(container.textContent).toContain('Encryption typeCloud KMS');
+    expect(container.textContent).toContain(
+      'Encryption keyprojects/p/locations/l/keyRings/kr/cryptoKeys/k'
+    );
     expect(container.textContent).toContain('Disabled');
     expect(container.textContent).toContain('Enabled');
     expect(container.textContent).toContain('Off');

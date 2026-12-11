@@ -1353,10 +1353,7 @@ export default function RuntimeProfileDetails({
   const getProp = (key: string) => getPropertyValue(properties, key);
 
   const rawKmsKey = executionConfig?.kmsKey?.trim() || '';
-  const kmsKeyMatch = KMS_RESOURCE_REGEX.exec(rawKmsKey);
-  const encryptionType = rawKmsKey
-    ? kmsKeyMatch?.[4] || rawKmsKey
-    : 'Google-managed';
+  const encryptionType = rawKmsKey ? 'Cloud KMS' : 'Google-managed';
   const rawTier = getProp(DATAPROC_TIER_PROPERTY).trim().toLowerCase();
   const isPremiumTier =
     rawTier === 'premium' ||
@@ -1695,7 +1692,8 @@ export default function RuntimeProfileDetails({
               }
             ]
           : []),
-        { label: 'Encryption type', value: encryptionType }
+        { label: 'Encryption type', value: encryptionType },
+        ...(rawKmsKey ? [{ label: 'Encryption key', value: rawKmsKey }] : [])
       ]
     },
     {
