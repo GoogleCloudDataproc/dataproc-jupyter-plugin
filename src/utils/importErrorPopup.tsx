@@ -67,9 +67,12 @@ export default function ImportErrorPopup({
     setActiveIndexes(newActiveIndexes);
   };
   const handleDelete = (filename: string) => {
-    let dagId = filename.substring(filename.lastIndexOf('/') + 1);
-    dagId = dagId.split('_')[1].split('.')[0]
-    if (dagId) onDelete(dagId);
+    const basename = filename.substring(filename.lastIndexOf('/') + 1);
+    const parts = basename.split('_');
+    const dagId = parts.length > 1 ? parts[1].split('.')[0] : '';
+    if (dagId) {
+      onDelete(dagId);
+    }
   };
 
   return (
