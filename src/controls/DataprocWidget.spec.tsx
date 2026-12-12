@@ -38,7 +38,9 @@ interface IThemeProbeProps {
 
 const ThemeProbe: React.FC<IThemeProbeProps> = ({ onTheme }) => {
   const theme = useTheme();
-  onTheme?.(theme);
+  React.useEffect(() => {
+    onTheme?.(theme);
+  }, [onTheme, theme]);
   return <div data-testid="theme-probe">{theme.palette.mode}</div>;
 };
 
@@ -50,7 +52,7 @@ class TestDataprocWidget extends DataprocWidget {
     this.onTheme = onTheme;
   }
 
-  protected renderInternal(): React.ReactElement {
+  public renderInternal(): React.ReactElement {
     return <ThemeProbe onTheme={this.onTheme} />;
   }
 }
@@ -468,6 +470,7 @@ describe('DataprocWidget', () => {
       const widget = createWidget(themeManager, onTheme);
 
       attachWidget(widget);
+      const renderInternalSpy = jest.spyOn(widget, 'renderInternal');
       onTheme.mockClear();
 
       act(() => {
@@ -475,6 +478,7 @@ describe('DataprocWidget', () => {
         MessageLoop.flush();
       });
 
+      expect(renderInternalSpy).not.toHaveBeenCalled();
       expect(onTheme).not.toHaveBeenCalled();
     });
   });
