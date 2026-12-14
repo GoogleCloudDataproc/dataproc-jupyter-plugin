@@ -992,11 +992,27 @@ describe('runtimeProfileMapper', () => {
         }
       });
 
-      // The defaults ('None' and Auto) send nothing
+      // The defaults ('Default: ...', 'None', and Auto) send nothing
       expect(
         mapRuntimeProfileToSessionTemplate(
           {
             displayName: 'Default Profile',
+            region: 'us-central1',
+            runtimeEnvironmentConfig: { stagingBucket: 'Auto' },
+            sessionLifecycleConfig: {
+              maxIdleTime: 'Default: 60 minutes',
+              maxSessionTime: 'Default: 3 days'
+            }
+          },
+          'test-project',
+          'us-central1'
+        ).environmentConfig
+      ).toBeUndefined();
+
+      expect(
+        mapRuntimeProfileToSessionTemplate(
+          {
+            displayName: 'Legacy None Default Profile',
             region: 'us-central1',
             runtimeEnvironmentConfig: { stagingBucket: 'Auto' },
             sessionLifecycleConfig: {
@@ -1008,6 +1024,28 @@ describe('runtimeProfileMapper', () => {
           'us-central1'
         ).environmentConfig
       ).toBeUndefined();
+
+      // Overriding only one lifecycle field sends only that field
+      expect(
+        mapRuntimeProfileToSessionTemplate(
+          {
+            displayName: 'Idle Override Profile',
+            region: 'us-central1',
+            sessionLifecycleConfig: {
+              maxIdleTime: '30 minutes',
+              maxIdleTimeQuantity: 30,
+              maxIdleTimeUnit: 'minutes',
+              maxSessionTime: 'Default: 3 days'
+            }
+          },
+          'test-project',
+          'us-central1'
+        ).environmentConfig
+      ).toEqual({
+        executionConfig: {
+          idleTtl: '1800s'
+        }
+      });
     });
 
     it('keeps a Spark property written with a prefix instead of adding a derived duplicate', () => {

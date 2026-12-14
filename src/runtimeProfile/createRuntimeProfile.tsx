@@ -141,6 +141,8 @@ import {
   calculateDcu,
   DEFAULT_INITIAL_EXECUTORS,
   DEFAULT_MAX_EXECUTORS,
+  DEFAULT_MAX_IDLE_TIME_DISPLAY,
+  DEFAULT_MAX_SESSION_TIME_DISPLAY,
   DEFAULT_MIN_EXECUTORS,
   formatCompactDiskLabel,
   formatDcuNumber,
@@ -201,7 +203,8 @@ const RUNTIME_VERSION_DISPLAY_MAP: Record<string, string> = {
   '2.3': '2.3 LTS (Spark 3.5, Java 17, Scala 2.13)',
   '2.3 LTS (Spark 3.5.1, Python 3.12)':
     '2.3 LTS (Spark 3.5, Java 17, Scala 2.13)',
-  '3.0': '3.0 (Spark 4.0, Java 21, Scala 2.13)'
+  '3.0': '3.0 (Spark 4.0, Java 21, Scala 2.13)',
+  '4.0': '4.0 LTS (Spark 4.2, Java 25, Scala 2.13)'
 };
 
 export const generateRandomHex = (): string => {
@@ -270,8 +273,8 @@ export const DEFAULT_NETWORK_SECURITY_CONFIG: INetworkAndSecurityConfig = {
 };
 
 export const DEFAULT_SESSION_LIFECYCLE_CONFIG: ISessionLifecycleConfig = {
-  maxIdleTime: 'None',
-  maxSessionTime: 'None'
+  maxIdleTime: DEFAULT_MAX_IDLE_TIME_DISPLAY,
+  maxSessionTime: DEFAULT_MAX_SESSION_TIME_DISPLAY
 };
 
 export const DEFAULT_SPARK_PROPERTIES: SparkProperties = {};
@@ -444,9 +447,15 @@ export const formatMetastoreProperties = (
     const isHiveEnabled =
       config.hiveEndpointEnabled ??
       DEFAULT_METASTORE_CONFIG.hiveEndpointEnabled;
+    const hiveCatalog =
+      config.hiveCatalogName?.trim() || config.hiveCatalogId?.trim() || '';
     properties.push({
       label: 'Hive endpoint',
-      value: isHiveEnabled ? 'Enabled' : 'Disabled'
+      value: isHiveEnabled
+        ? hiveCatalog
+          ? `Enabled (${hiveCatalog})`
+          : 'Enabled'
+        : 'Disabled'
     });
   }
 
@@ -482,6 +491,16 @@ export const formatNetworkSecurityProperties = (
   const encryptionKey =
     config.encryption || DEFAULT_NETWORK_SECURITY_CONFIG.encryption || '';
   const isSharedNetwork = config.networkSource === 'shared_from_host';
+  const encryptionLabel =
+    ENCRYPTION_DISPLAY_MAP[encryptionKey] || encryptionKey;
+  let kmsKeyDisplay: string | undefined;
+  if (encryptionKey === 'customer_managed_key') {
+    if (config.kmsKeySelectionMode === 'manual') {
+      kmsKeyDisplay = config.kmsKeyName?.trim();
+    } else {
+      kmsKeyDisplay = config.cryptoKey?.trim() || config.kmsKeyName?.trim();
+    }
+  }
   return [
     {
       label: 'Execution identity',
@@ -501,9 +520,20 @@ export const formatNetworkSecurityProperties = (
     },
     {
       label: 'Encryption',
-      value: ENCRYPTION_DISPLAY_MAP[encryptionKey] || encryptionKey
+      value: kmsKeyDisplay || encryptionLabel
     }
   ];
+};
+
+const normalizeSessionLifecycleDisplayValue = (
+  value: string | undefined,
+  defaultDisplay: string
+): string => {
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'none') {
+    return defaultDisplay;
+  }
+  return trimmed;
 };
 
 export const formatSessionLifecycleProperties = (
@@ -515,12 +545,17 @@ export const formatSessionLifecycleProperties = (
   return [
     {
       label: 'Maximum idle time',
-      value: config.maxIdleTime || DEFAULT_SESSION_LIFECYCLE_CONFIG.maxIdleTime
+      value: normalizeSessionLifecycleDisplayValue(
+        config.maxIdleTime,
+        DEFAULT_MAX_IDLE_TIME_DISPLAY
+      )
     },
     {
       label: 'Maximum session time',
-      value:
-        config.maxSessionTime || DEFAULT_SESSION_LIFECYCLE_CONFIG.maxSessionTime
+      value: normalizeSessionLifecycleDisplayValue(
+        config.maxSessionTime,
+        DEFAULT_MAX_SESSION_TIME_DISPLAY
+      )
     }
   ];
 };
