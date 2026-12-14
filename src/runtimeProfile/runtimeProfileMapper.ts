@@ -2418,6 +2418,7 @@ export function mapRuntimeProfileToSessionTemplateUpdate(
         'networkInThisProject',
         'subnetwork',
         'sharedSubnetwork',
+        'sharedSubnetworkSelectionMode',
         'hostProjectId'
       ],
       build: networkConfig => buildSubnetworkUri(networkConfig, region),

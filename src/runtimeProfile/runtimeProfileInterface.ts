@@ -223,6 +223,7 @@ export interface INetworkAndSecurityConfig {
   primaryNetwork?: string;
   subnetwork?: string;
   sharedSubnetwork?: string;
+  sharedSubnetworkSelectionMode?: 'select' | 'manual';
   hostProjectId?: string;
   networkTags?: string[];
   internalIpOnly?: boolean;
