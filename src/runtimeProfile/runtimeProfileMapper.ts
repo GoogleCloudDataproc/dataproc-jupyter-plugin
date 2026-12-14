@@ -448,7 +448,7 @@ export const parseTtlToQuantityAndUnit = (
 
 /**
  * Duration for executionConfig.idleTtl / ttl, e.g. 60 minutes -> '3600s'.
- * Undefined when the time is unset or reads as 'None'.
+ * Undefined when the time is unset or reads as 'None' or 'Default: ...'.
  */
 export const toTtlDurationString = (
   quantity?: number,
@@ -464,8 +464,13 @@ export const toTtlDurationString = (
     const multiplier = TTL_UNIT_SECONDS[unit] ?? 60;
     return `${quantity * multiplier}s`;
   }
-  if (fallbackText && fallbackText.trim()) {
-    const parsed = parseTtlToQuantityAndUnit(fallbackText, 0, 'seconds');
+  const trimmedFallback = fallbackText?.trim();
+  if (
+    trimmedFallback &&
+    trimmedFallback.toLowerCase() !== 'none' &&
+    !/^default\s*:/i.test(trimmedFallback)
+  ) {
+    const parsed = parseTtlToQuantityAndUnit(trimmedFallback, 0, 'seconds');
     if (parsed.quantity > 0) {
       return `${parsed.quantity * TTL_UNIT_SECONDS[parsed.unit]}s`;
     }

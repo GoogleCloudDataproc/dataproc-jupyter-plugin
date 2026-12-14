@@ -141,6 +141,8 @@ import {
   calculateDcu,
   DEFAULT_INITIAL_EXECUTORS,
   DEFAULT_MAX_EXECUTORS,
+  DEFAULT_MAX_IDLE_TIME_DISPLAY,
+  DEFAULT_MAX_SESSION_TIME_DISPLAY,
   DEFAULT_MIN_EXECUTORS,
   formatCompactDiskLabel,
   formatDcuNumber,
@@ -271,8 +273,8 @@ export const DEFAULT_NETWORK_SECURITY_CONFIG: INetworkAndSecurityConfig = {
 };
 
 export const DEFAULT_SESSION_LIFECYCLE_CONFIG: ISessionLifecycleConfig = {
-  maxIdleTime: 'None',
-  maxSessionTime: 'None'
+  maxIdleTime: DEFAULT_MAX_IDLE_TIME_DISPLAY,
+  maxSessionTime: DEFAULT_MAX_SESSION_TIME_DISPLAY
 };
 
 export const DEFAULT_SPARK_PROPERTIES: SparkProperties = {};
@@ -523,6 +525,17 @@ export const formatNetworkSecurityProperties = (
   ];
 };
 
+const normalizeSessionLifecycleDisplayValue = (
+  value: string | undefined,
+  defaultDisplay: string
+): string => {
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'none') {
+    return defaultDisplay;
+  }
+  return trimmed;
+};
+
 export const formatSessionLifecycleProperties = (
   config?: ISessionLifecycleConfig
 ): ISectionProperty[] => {
@@ -532,12 +545,17 @@ export const formatSessionLifecycleProperties = (
   return [
     {
       label: 'Maximum idle time',
-      value: config.maxIdleTime || DEFAULT_SESSION_LIFECYCLE_CONFIG.maxIdleTime
+      value: normalizeSessionLifecycleDisplayValue(
+        config.maxIdleTime,
+        DEFAULT_MAX_IDLE_TIME_DISPLAY
+      )
     },
     {
       label: 'Maximum session time',
-      value:
-        config.maxSessionTime || DEFAULT_SESSION_LIFECYCLE_CONFIG.maxSessionTime
+      value: normalizeSessionLifecycleDisplayValue(
+        config.maxSessionTime,
+        DEFAULT_MAX_SESSION_TIME_DISPLAY
+      )
     }
   ];
 };
