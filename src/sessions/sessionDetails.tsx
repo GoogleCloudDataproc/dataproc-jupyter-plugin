@@ -123,9 +123,6 @@ function SessionDetails({
         authenticationConfig?: {
           userWorkloadAuthenticationType?: string;
         };
-        authentication_config?: {
-          user_workload_authentication_type?: string;
-        };
       };
       peripheralsConfig?: {
         metastoreService?: string;
@@ -237,10 +234,9 @@ function SessionDetails({
   }
 
   const executionConfig = sessionInfo?.environmentConfig?.executionConfig;
-  const authType =
-    executionConfig?.authenticationConfig?.userWorkloadAuthenticationType ||
-    executionConfig?.authentication_config?.user_workload_authentication_type;
-  const isEndUserCredentials = authType === 'END_USER_CREDENTIALS';
+  const isEndUserCredentials =
+    executionConfig?.authenticationConfig?.userWorkloadAuthenticationType ===
+    'END_USER_CREDENTIALS';
 
   return (
     <div>
