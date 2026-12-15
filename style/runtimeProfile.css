@@ -733,6 +733,12 @@ body[data-jp-theme-name='JupyterLab Dark'] .node-config-card.disabled {
   padding: 40px;
 }
 
+.no-profiles-message {
+  text-align: center;
+  padding-top: 40px;
+  font-size: 14px;
+  color: var(--jp-ui-font-color2);
+}
 .dropdown {
   position: relative;
   display: inline-block;
@@ -978,6 +984,7 @@ body[data-jp-theme-light='false'] .runtime-profile-details-wrapper {
 }
 
 .runtime-profile-details-header-actions .secondary-action-btn:disabled,
+.settings-header-actions .secondary-action-btn:disabled,
 .runtime-profile-details-subsection-edit-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;

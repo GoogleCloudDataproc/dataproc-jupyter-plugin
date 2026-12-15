@@ -38,6 +38,18 @@ import {
 } from './runtimeProfileService';
 import { Notification } from '@jupyterlab/apputils';
 import { eventEmitter } from '../utils/signalEmitter';
+import { authApi } from '../utils/utils';
+
+jest.mock('../utils/utils', () => ({
+  ...jest.requireActual('../utils/utils'),
+  authApi: jest.fn().mockResolvedValue({
+    project_id: 'test-project',
+    region_id: 'us-central1',
+    access_token: 'test-token',
+    config_error: 0,
+    login_error: 0
+  })
+}));
 
 jest.mock('@jupyterlab/apputils', () => ({
   ...jest.requireActual('@jupyterlab/apputils'),
@@ -456,6 +468,46 @@ describe('RuntimeProfileList Component', () => {
     );
   });
 
+  it('should show config message without fetching when region or project is not configured', async () => {
+    (authApi as jest.Mock).mockResolvedValueOnce({
+      project_id: 'test-project',
+      region_id: {} as unknown as string,
+      access_token: 'test-token',
+      config_error: 1,
+      login_error: 0
+    });
+
+    await act(async () => {
+      root.render(<RuntimeProfileList />);
+    });
+
+    expect(RuntimeProfileService.fetchRuntimeProfiles).not.toHaveBeenCalled();
+    expect(Notification.emit).not.toHaveBeenCalled();
+    expect(container.querySelector('.no-profiles-message')?.textContent).toBe(
+      'Configure a project and region in Common settings'
+    );
+    expect(container.querySelector('.runtime-profile-table')).toBeNull();
+  });
+
+  it('should show config message without fetching when project is missing', async () => {
+    (authApi as jest.Mock).mockResolvedValueOnce({
+      project_id: '' as string,
+      region_id: 'us-central1',
+      access_token: 'test-token',
+      config_error: 1,
+      login_error: 0
+    });
+
+    await act(async () => {
+      root.render(<RuntimeProfileList />);
+    });
+
+    expect(RuntimeProfileService.fetchRuntimeProfiles).not.toHaveBeenCalled();
+    expect(container.querySelector('.no-profiles-message')?.textContent).toBe(
+      'Configure a project and region in Common settings'
+    );
+  });
+
   it('should emit error notification when deleteRuntimeProfile fails', async () => {
     (
       RuntimeProfileService.deleteRuntimeProfile as jest.Mock
@@ -638,5 +690,28 @@ describe('RuntimeProfileList Component', () => {
 
     eventEmitter.emit(RUNTIME_PROFILE_UPDATED_EVENT, mockTemplates[0]);
     expect(RuntimeProfileService.fetchRuntimeProfiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('should show the API Not Enabled popup and disable Create on a 403', async () => {
+    const errorResponse = { error: { code: 403, message: 'API disabled' } };
+    (
+      RuntimeProfileService.fetchRuntimeProfiles as jest.Mock
+    ).mockRejectedValueOnce(
+      Object.assign(new Error('API disabled'), { errorResponse })
+    );
+
+    await act(async () => {
+      root.render(<RuntimeProfileList />);
+    });
+
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      'API Not Enabled'
+    );
+    expect(Notification.emit).not.toHaveBeenCalled();
+    const createButton = container.querySelector(
+      '.settings-header-actions button'
+    ) as HTMLButtonElement;
+    expect(createButton.textContent).toContain('Create runtime profile');
+    expect(createButton.disabled).toBe(true);
   });
 });
