@@ -992,11 +992,27 @@ describe('runtimeProfileMapper', () => {
         }
       });
 
-      // The defaults ('None' and Auto) send nothing
+      // The defaults ('Default: ...', 'None', and Auto) send nothing
       expect(
         mapRuntimeProfileToSessionTemplate(
           {
             displayName: 'Default Profile',
+            region: 'us-central1',
+            runtimeEnvironmentConfig: { stagingBucket: 'Auto' },
+            sessionLifecycleConfig: {
+              maxIdleTime: 'Default: 60 minutes',
+              maxSessionTime: 'Default: 3 days'
+            }
+          },
+          'test-project',
+          'us-central1'
+        ).environmentConfig
+      ).toBeUndefined();
+
+      expect(
+        mapRuntimeProfileToSessionTemplate(
+          {
+            displayName: 'Legacy None Default Profile',
             region: 'us-central1',
             runtimeEnvironmentConfig: { stagingBucket: 'Auto' },
             sessionLifecycleConfig: {
@@ -1008,6 +1024,28 @@ describe('runtimeProfileMapper', () => {
           'us-central1'
         ).environmentConfig
       ).toBeUndefined();
+
+      // Overriding only one lifecycle field sends only that field
+      expect(
+        mapRuntimeProfileToSessionTemplate(
+          {
+            displayName: 'Idle Override Profile',
+            region: 'us-central1',
+            sessionLifecycleConfig: {
+              maxIdleTime: '30 minutes',
+              maxIdleTimeQuantity: 30,
+              maxIdleTimeUnit: 'minutes',
+              maxSessionTime: 'Default: 3 days'
+            }
+          },
+          'test-project',
+          'us-central1'
+        ).environmentConfig
+      ).toEqual({
+        executionConfig: {
+          idleTtl: '1800s'
+        }
+      });
     });
 
     it('keeps a Spark property written with a prefix instead of adding a derived duplicate', () => {
@@ -1746,6 +1784,58 @@ describe('runtimeProfileMapper', () => {
         authenticationConfig: {
           userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
         }
+      });
+    });
+
+    it('omits authenticationConfig when switching to default GCE service account or clearing custom serviceAccount', () => {
+      const userAccountProfile: IRuntimeProfileTemplate = {
+        name: 'projects/test-project/locations/us-central1/sessionTemplates/euc-profile',
+        jupyterSession: { displayName: 'EUC Profile', kernel: 'PYTHON' },
+        runtimeConfig: { version: '2.3' },
+        environmentConfig: {
+          executionConfig: {
+            subnetworkUri: 'default',
+            authenticationConfig: {
+              userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+            }
+          }
+        }
+      };
+
+      const switchedToDefaultSa = saveEdits(userAccountProfile, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          executionIdentity: 'service_account',
+          serviceAccount: undefined
+        };
+      });
+      expect(switchedToDefaultSa.environmentConfig?.executionConfig).toEqual({
+        subnetworkUri: 'default'
+      });
+
+      const explicitCustomSaProfile: IRuntimeProfileTemplate = {
+        name: 'projects/test-project/locations/us-central1/sessionTemplates/sa-profile',
+        jupyterSession: { displayName: 'SA Profile', kernel: 'PYTHON' },
+        runtimeConfig: { version: '2.3' },
+        environmentConfig: {
+          executionConfig: {
+            subnetworkUri: 'default',
+            serviceAccount: 'runner@test-project.iam.gserviceaccount.com',
+            authenticationConfig: {
+              userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
+            }
+          }
+        }
+      };
+
+      const clearedCustomSa = saveEdits(explicitCustomSaProfile, payload => {
+        payload.networkAndSecurityConfig = {
+          ...payload.networkAndSecurityConfig,
+          serviceAccount: ''
+        };
+      });
+      expect(clearedCustomSa.environmentConfig?.executionConfig).toEqual({
+        subnetworkUri: 'default'
       });
     });
 

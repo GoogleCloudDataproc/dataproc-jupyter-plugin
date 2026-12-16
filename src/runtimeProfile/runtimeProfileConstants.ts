@@ -44,6 +44,14 @@ export const DEFAULT_INITIAL_EXECUTORS = 2;
 export const DEFAULT_MIN_EXECUTORS = 2;
 export const DEFAULT_MAX_EXECUTORS = 1000;
 
+/** Default session lifecycle values and display labels when not overridden. */
+export const DEFAULT_MAX_IDLE_TIME_QUANTITY = 60;
+export const DEFAULT_MAX_IDLE_TIME_UNIT = 'minutes' as const;
+export const DEFAULT_MAX_SESSION_TIME_QUANTITY = 3;
+export const DEFAULT_MAX_SESSION_TIME_UNIT = 'days' as const;
+export const DEFAULT_MAX_IDLE_TIME_DISPLAY = 'Default: 60 minutes';
+export const DEFAULT_MAX_SESSION_TIME_DISPLAY = 'Default: 3 days';
+
 /** Combined list of standard and accelerated machine types. */
 export const ALL_MACHINE_TYPES: IMachineTypeOption[] = [
   ...DATAPROC_STANDARD_MACHINE_TYPES,

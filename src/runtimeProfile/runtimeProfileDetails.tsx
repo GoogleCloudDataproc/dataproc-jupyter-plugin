@@ -77,6 +77,14 @@ import {
   resolveStandardDriverMachineSpec,
   toTtlDurationString
 } from './runtimeProfileMapper';
+import {
+  DEFAULT_MAX_IDLE_TIME_DISPLAY,
+  DEFAULT_MAX_IDLE_TIME_QUANTITY,
+  DEFAULT_MAX_IDLE_TIME_UNIT,
+  DEFAULT_MAX_SESSION_TIME_DISPLAY,
+  DEFAULT_MAX_SESSION_TIME_QUANTITY,
+  DEFAULT_MAX_SESSION_TIME_UNIT
+} from './runtimeProfileConstants';
 import { RuntimeProfileService } from './runtimeProfileService';
 import { LOG_LEVEL, safeLog } from '../utils/loggingService';
 import {
@@ -670,22 +678,34 @@ export const buildSessionLifecycleConfigFromTemplate = (
   const hasIdleTtl = Boolean(executionConfig?.idleTtl?.trim());
   const hasSessionTtl = Boolean(executionConfig?.ttl?.trim());
   const idle = hasIdleTtl
-    ? parseTtlToQuantityAndUnit(executionConfig?.idleTtl, 60, 'minutes')
+    ? parseTtlToQuantityAndUnit(
+        executionConfig?.idleTtl,
+        DEFAULT_MAX_IDLE_TIME_QUANTITY,
+        DEFAULT_MAX_IDLE_TIME_UNIT
+      )
     : undefined;
   const session = hasSessionTtl
-    ? parseTtlToQuantityAndUnit(executionConfig?.ttl, 3, 'days')
+    ? parseTtlToQuantityAndUnit(
+        executionConfig?.ttl,
+        DEFAULT_MAX_SESSION_TIME_QUANTITY,
+        DEFAULT_MAX_SESSION_TIME_UNIT
+      )
     : undefined;
   return {
     ...(idle && {
       maxIdleTimeQuantity: idle.quantity,
       maxIdleTimeUnit: idle.unit
     }),
-    maxIdleTime: idle ? `${idle.quantity} ${idle.unit}` : 'None',
+    maxIdleTime: idle
+      ? `${idle.quantity} ${idle.unit}`
+      : DEFAULT_MAX_IDLE_TIME_DISPLAY,
     ...(session && {
       maxSessionTimeQuantity: session.quantity,
       maxSessionTimeUnit: session.unit
     }),
-    maxSessionTime: session ? `${session.quantity} ${session.unit}` : 'None'
+    maxSessionTime: session
+      ? `${session.quantity} ${session.unit}`
+      : DEFAULT_MAX_SESSION_TIME_DISPLAY
   };
 };
 
@@ -1352,9 +1372,8 @@ export default function RuntimeProfileDetails({
   const executionConfig = currentProfile.environmentConfig?.executionConfig;
   const getProp = (key: string) => getPropertyValue(properties, key);
 
-  const encryptionType = executionConfig?.kmsKey
-    ? 'Customer-managed'
-    : 'Google-managed';
+  const rawKmsKey = executionConfig?.kmsKey?.trim() || '';
+  const encryptionType = rawKmsKey ? 'Cloud KMS' : 'Google-managed';
   const rawTier = getProp(DATAPROC_TIER_PROPERTY).trim().toLowerCase();
   const isPremiumTier =
     rawTier === 'premium' ||
@@ -1587,28 +1606,33 @@ export default function RuntimeProfileDetails({
       : LAKEHOUSE_RUNTIME_CATALOG
     : METASTORE_NONE;
   // A new default catalog is stored by name, an existing one by resource.
-  const hasHiveCatalog = Object.keys(properties).some(rawKey => {
-    const key = stripPropertyPrefix(rawKey);
-    if (!key.startsWith(LAKEHOUSE_CATALOG_PROPERTY_PREFIX)) {
-      return false;
-    }
-    const catalogName = key.slice(LAKEHOUSE_CATALOG_PROPERTY_PREFIX.length);
-    const catalogResource = properties[rawKey].trim();
-    const isDefaultIcebergCatalog =
-      Boolean(defaultLakehouseCatalog) &&
-      (catalogName === defaultLakehouseCatalog ||
-        catalogResource === defaultLakehouseCatalog);
-    return Boolean(catalogName) && !isDefaultIcebergCatalog;
-  });
-  const hiveEndpoint = hasHiveCatalog ? 'Enabled' : 'Disabled';
-  const maxIdleTime = formatDurationTtl(executionConfig?.idleTtl);
-  const maxSessionTime = formatDurationTtl(executionConfig?.ttl);
+  const hiveCatalogName = Object.keys(properties)
+    .map(rawKey => {
+      const key = stripPropertyPrefix(rawKey);
+      if (!key.startsWith(LAKEHOUSE_CATALOG_PROPERTY_PREFIX)) {
+        return '';
+      }
+      const catalogName = key.slice(LAKEHOUSE_CATALOG_PROPERTY_PREFIX.length);
+      const catalogResource = properties[rawKey].trim();
+      const isDefaultIcebergCatalog =
+        Boolean(defaultLakehouseCatalog) &&
+        (catalogName === defaultLakehouseCatalog ||
+          catalogResource === defaultLakehouseCatalog);
+      return isDefaultIcebergCatalog ? '' : catalogName;
+    })
+    .find(Boolean);
+  const hiveEndpoint = hiveCatalogName
+    ? `Enabled (${hiveCatalogName})`
+    : 'Disabled';
+  const maxIdleTime =
+    formatDurationTtl(executionConfig?.idleTtl) ||
+    DEFAULT_MAX_IDLE_TIME_DISPLAY;
+  const maxSessionTime =
+    formatDurationTtl(executionConfig?.ttl) || DEFAULT_MAX_SESSION_TIME_DISPLAY;
   const sessionLifecycleRows: Array<{ label: string; value: React.ReactNode }> =
     [
-      ...(maxIdleTime ? [{ label: 'Max idle time', value: maxIdleTime }] : []),
-      ...(maxSessionTime
-        ? [{ label: 'Max session time', value: maxSessionTime }]
-        : [])
+      { label: 'Max idle time', value: maxIdleTime },
+      { label: 'Max session time', value: maxSessionTime }
     ];
 
   const configSections: Array<{
@@ -1689,7 +1713,8 @@ export default function RuntimeProfileDetails({
               }
             ]
           : []),
-        { label: 'Encryption type', value: encryptionType }
+        { label: 'Encryption type', value: encryptionType },
+        ...(rawKmsKey ? [{ label: 'Encryption key', value: rawKmsKey }] : [])
       ]
     },
     {

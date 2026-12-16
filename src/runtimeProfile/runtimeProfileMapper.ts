@@ -448,7 +448,7 @@ export const parseTtlToQuantityAndUnit = (
 
 /**
  * Duration for executionConfig.idleTtl / ttl, e.g. 60 minutes -> '3600s'.
- * Undefined when the time is unset or reads as 'None'.
+ * Undefined when the time is unset or reads as 'None' or 'Default: ...'.
  */
 export const toTtlDurationString = (
   quantity?: number,
@@ -464,8 +464,13 @@ export const toTtlDurationString = (
     const multiplier = TTL_UNIT_SECONDS[unit] ?? 60;
     return `${quantity * multiplier}s`;
   }
-  if (fallbackText && fallbackText.trim()) {
-    const parsed = parseTtlToQuantityAndUnit(fallbackText, 0, 'seconds');
+  const trimmedFallback = fallbackText?.trim();
+  if (
+    trimmedFallback &&
+    trimmedFallback.toLowerCase() !== 'none' &&
+    !/^default\s*:/i.test(trimmedFallback)
+  ) {
+    const parsed = parseTtlToQuantityAndUnit(trimmedFallback, 0, 'seconds');
     if (parsed.quantity > 0) {
       return `${parsed.quantity * TTL_UNIT_SECONDS[parsed.unit]}s`;
     }
@@ -2446,26 +2451,40 @@ export function mapRuntimeProfileToSessionTemplateUpdate(
       build: networkConfig => networkConfig?.executionIdentity,
       write: executionIdentity => {
         delete executionConfig.authentication_config;
-        // Explicit, because the default depends on the runtime version.
+        const serviceAccount = buildServiceAccount(editedNetworkConfig);
+        // Dataproc rejects explicit SERVICE_ACCOUNT without a serviceAccount;
+        // omit authenticationConfig when using the default GCE service account.
         setOrDelete(
           executionConfig,
           'authenticationConfig',
-          executionIdentity
+          executionIdentity === 'user_account'
             ? {
-                userWorkloadAuthenticationType:
-                  executionIdentity === 'user_account'
-                    ? 'END_USER_CREDENTIALS'
-                    : 'SERVICE_ACCOUNT'
+                userWorkloadAuthenticationType: 'END_USER_CREDENTIALS'
+              }
+            : executionIdentity === 'service_account' && serviceAccount
+            ? {
+                userWorkloadAuthenticationType: 'SERVICE_ACCOUNT'
               }
             : undefined
         );
+        setOrDelete(executionConfig, 'serviceAccount', serviceAccount);
       }
     },
     {
       fields: ['executionIdentity', 'serviceAccount'],
       build: buildServiceAccount,
-      write: serviceAccount =>
-        setOrDelete(executionConfig, 'serviceAccount', serviceAccount)
+      write: serviceAccount => {
+        setOrDelete(executionConfig, 'serviceAccount', serviceAccount);
+        // Clearing serviceAccount while authenticationConfig is SERVICE_ACCOUNT
+        // fails Dataproc validation; omit it to use the default GCE SA.
+        if (
+          !serviceAccount &&
+          executionConfig.authenticationConfig
+            ?.userWorkloadAuthenticationType === 'SERVICE_ACCOUNT'
+        ) {
+          delete executionConfig.authenticationConfig;
+        }
+      }
     }
   ];
   networkSettings.forEach(
