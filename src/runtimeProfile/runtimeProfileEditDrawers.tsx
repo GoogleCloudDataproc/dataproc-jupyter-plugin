@@ -1786,6 +1786,11 @@ const normalizeSubnetworkOption = (
 
 const LOADING_NETWORKS_LABEL = 'Loading networks...';
 const LOADING_SUBNETWORKS_LABEL = 'Loading subnetworks...';
+const LOADING_KEY_RINGS_LABEL = 'Loading key rings...';
+const LOADING_KEYS_LABEL = 'Loading keys...';
+const NO_KEY_RINGS_LABEL = 'No key rings found';
+const SELECT_KEY_RING_FIRST_LABEL = 'Select a key ring first';
+const NO_KEYS_LABEL = 'No keys found';
 
 const getExplicitPrimaryNetwork = (
   config: INetworkAndSecurityConfig,
@@ -1913,12 +1918,20 @@ export const NetworkSecurityEditDrawer: React.FC<
     useState<boolean>(false);
   const [isLoadingSharedSubnetworks, setIsLoadingSharedSubnetworks] =
     useState<boolean>(false);
+  const [isLoadingKeyRings, setIsLoadingKeyRings] = useState<boolean>(false);
+  const [isLoadingCryptoKeys, setIsLoadingCryptoKeys] =
+    useState<boolean>(false);
   const [hasFetchedNetworks, setHasFetchedNetworks] = useState<boolean>(false);
   const [hasFetchedSubnetworks, setHasFetchedSubnetworks] =
     useState<boolean>(false);
   const [hasFetchedSharedSubnetworks, setHasFetchedSharedSubnetworks] =
     useState<boolean>(false);
+  const [hasFetchedKeyRings, setHasFetchedKeyRings] = useState<boolean>(false);
+  const [hasFetchedCryptoKeys, setHasFetchedCryptoKeys] =
+    useState<boolean>(false);
   const [subnetworkTouched, setSubnetworkTouched] = useState<boolean>(false);
+  const [keyRingTouched, setKeyRingTouched] = useState<boolean>(false);
+  const [cryptoKeyTouched, setCryptoKeyTouched] = useState<boolean>(false);
   const subnetworkFormControlRef = useRef<HTMLDivElement>(null);
   const [subnetworkMenuWidth, setSubnetworkMenuWidth] = useState<
     number | undefined
@@ -1974,9 +1987,17 @@ export const NetworkSecurityEditDrawer: React.FC<
       setHasFetchedNetworks(false);
       setHasFetchedSubnetworks(false);
       setHasFetchedSharedSubnetworks(false);
+      setHasFetchedKeyRings(false);
+      setHasFetchedCryptoKeys(false);
       setIsLoadingNetworks(false);
       setIsLoadingSubnetworks(false);
       setIsLoadingSharedSubnetworks(false);
+      setIsLoadingKeyRings(false);
+      setIsLoadingCryptoKeys(false);
+      setFetchedKeyRings([]);
+      setFetchedCryptoKeys([]);
+      setKeyRingTouched(false);
+      setCryptoKeyTouched(false);
       return;
     }
 
@@ -2000,6 +2021,8 @@ export const NetworkSecurityEditDrawer: React.FC<
     setSharedSubnetwork(extractSubnetShortName(config.sharedSubnetwork));
     setHostProjectId(config.hostProjectId || '');
     setSubnetworkTouched(false);
+    setKeyRingTouched(false);
+    setCryptoKeyTouched(false);
     setNetworkTagsText((config.networkTags || []).join(', '));
     setInternalIpOnly(Boolean(config.internalIpOnly));
     setExecutionIdentity(config.executionIdentity ?? 'user_account');
@@ -2069,6 +2092,23 @@ export const NetworkSecurityEditDrawer: React.FC<
     networkSource === 'shared_from_host' &&
     (isLoadingSharedSubnetworks ||
       (willFetchSharedSubnetworks && !hasFetchedSharedSubnetworks));
+  const willFetchKeyRings = Boolean(
+    encryption === 'customer_managed_key' &&
+      !keyRingOptions &&
+      service?.getKeyRings
+  );
+  const willFetchCryptoKeys = Boolean(
+    encryption === 'customer_managed_key' &&
+      Boolean(keyRing) &&
+      !cryptoKeyOptions &&
+      service?.getCryptoKeys
+  );
+  const isKeyRingLoading =
+    encryption === 'customer_managed_key' &&
+    (isLoadingKeyRings || (willFetchKeyRings && !hasFetchedKeyRings));
+  const isCryptoKeyLoading =
+    encryption === 'customer_managed_key' &&
+    (isLoadingCryptoKeys || (willFetchCryptoKeys && !hasFetchedCryptoKeys));
 
   // Load primary networks (and resolve parent network from subnetwork when unset)
   useEffect(() => {
@@ -2234,17 +2274,23 @@ export const NetworkSecurityEditDrawer: React.FC<
 
   // Load KMS Key Rings only when 'customer_managed_key' radio option is selected
   useEffect(() => {
-    if (
-      !open ||
-      encryption !== 'customer_managed_key' ||
-      keyRingOptions ||
-      !service?.getKeyRings
-    ) {
+    if (!open || encryption !== 'customer_managed_key') {
+      setHasFetchedKeyRings(false);
+      setIsLoadingKeyRings(false);
+      setFetchedKeyRings([]);
+      setKeyRingTouched(false);
+      return;
+    }
+    if (keyRingOptions || !service?.getKeyRings) {
+      setIsLoadingKeyRings(false);
       return;
     }
     let isMounted = true;
 
     const fetchKeyRings = async () => {
+      setIsLoadingKeyRings(true);
+      setHasFetchedKeyRings(false);
+      setFetchedKeyRings([]);
       try {
         const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
@@ -2259,6 +2305,14 @@ export const NetworkSecurityEditDrawer: React.FC<
         }
       } catch (error) {
         console.error('Failed to load KMS key rings:', error);
+        if (isMounted) {
+          setFetchedKeyRings([]);
+        }
+      } finally {
+        if (isMounted) {
+          setHasFetchedKeyRings(true);
+          setIsLoadingKeyRings(false);
+        }
       }
     };
 
@@ -2342,18 +2396,25 @@ export const NetworkSecurityEditDrawer: React.FC<
 
   // Load KMS CryptoKeys whenever keyRing changes while drawer is open
   useEffect(() => {
-    if (
-      !open ||
-      encryption !== 'customer_managed_key' ||
-      !keyRing ||
-      cryptoKeyOptions ||
-      !service?.getCryptoKeys
-    ) {
+    if (!open || encryption !== 'customer_managed_key' || !keyRing) {
+      setHasFetchedCryptoKeys(false);
+      setIsLoadingCryptoKeys(false);
+      setFetchedCryptoKeys([]);
+      if (!open || encryption !== 'customer_managed_key') {
+        setCryptoKeyTouched(false);
+      }
+      return;
+    }
+    if (cryptoKeyOptions || !service?.getCryptoKeys) {
+      setIsLoadingCryptoKeys(false);
       return;
     }
     let isMounted = true;
 
     const fetchKeysForRing = async () => {
+      setIsLoadingCryptoKeys(true);
+      setHasFetchedCryptoKeys(false);
+      setFetchedCryptoKeys([]);
       try {
         const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
@@ -2368,12 +2429,22 @@ export const NetworkSecurityEditDrawer: React.FC<
             setCryptoKey(prev =>
               prev && keys.includes(prev) ? prev : keys[0]
             );
+            setCryptoKeyTouched(false);
           } else {
             setCryptoKey('');
           }
         }
       } catch (error) {
         console.error('Failed to load KMS crypto keys:', error);
+        if (isMounted) {
+          setFetchedCryptoKeys([]);
+          setCryptoKey('');
+        }
+      } finally {
+        if (isMounted) {
+          setHasFetchedCryptoKeys(true);
+          setIsLoadingCryptoKeys(false);
+        }
       }
     };
 
@@ -2524,6 +2595,21 @@ export const NetworkSecurityEditDrawer: React.FC<
     return source;
   }, [cryptoKeyOptions, fetchedCryptoKeys, cryptoKey]);
 
+  const showKeyRingRequiredError =
+    encryption === 'customer_managed_key' &&
+    kmsKeySelectionMode === 'select' &&
+    !isKeyRingLoading &&
+    keyRingTouched &&
+    !keyRing.trim();
+
+  const showCryptoKeyRequiredError =
+    encryption === 'customer_managed_key' &&
+    kmsKeySelectionMode === 'select' &&
+    !isCryptoKeyLoading &&
+    (!isKeyRingLoading || Boolean(keyRing.trim())) &&
+    cryptoKeyTouched &&
+    !cryptoKey.trim();
+
   const openExternalLink = (url: string) => {
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -2585,6 +2671,12 @@ export const NetworkSecurityEditDrawer: React.FC<
     setIsValidManualKey(value === '' || KMS_KEY_REGEX.test(value.trim()));
   };
 
+  const handleSelectManualKmsMode = () => {
+    setKmsKeySelectionMode('manual');
+    setKeyRingTouched(false);
+    setCryptoKeyTouched(false);
+  };
+
   const hasResolvedKmsKey =
     kmsKeySelectionMode === 'manual'
       ? Boolean(kmsKeyName.trim()) &&
@@ -2603,7 +2695,10 @@ export const NetworkSecurityEditDrawer: React.FC<
       (hasNoSharedSubnetworks ||
         isSharedSubnetworkLoading ||
         !sharedSubnetwork.trim())) ||
-    (encryption === 'customer_managed_key' && !hasResolvedKmsKey);
+    (encryption === 'customer_managed_key' &&
+      ((kmsKeySelectionMode === 'select' &&
+        (isKeyRingLoading || isCryptoKeyLoading)) ||
+        !hasResolvedKmsKey));
 
   const handleSave = () => {
     if (isSaveDisabled) {
@@ -3311,58 +3406,219 @@ export const NetworkSecurityEditDrawer: React.FC<
                     className="edit-drawer-row"
                     style={{ flex: 1, width: '100%' }}
                   >
-                    <FormControl size="small" fullWidth variant="outlined">
-                      <InputLabel id="edit-kms-keyring-label">
-                        Key Ring *
-                      </InputLabel>
-                      <Select
-                        labelId="edit-kms-keyring-label"
-                        id="edit-kms-keyring"
-                        label="Key Ring *"
-                        value={keyRing}
-                        onChange={e => {
-                          setKmsKeySelectionMode('select');
-                          setKeyRing(e.target.value as string);
-                        }}
+                    <div className="edit-drawer-col">
+                      <FormControl
+                        size="small"
+                        fullWidth
+                        variant="outlined"
+                        error={showKeyRingRequiredError}
                       >
-                        {resolvedKeyRingOptions.map(ring => (
-                          <MenuItem key={ring} value={ring}>
-                            {ring}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                        <InputLabel
+                          id="edit-kms-keyring-label"
+                          shrink={isKeyRingLoading ? true : undefined}
+                          error={showKeyRingRequiredError}
+                        >
+                          Key Ring *
+                        </InputLabel>
+                        <Select
+                          labelId="edit-kms-keyring-label"
+                          id="edit-kms-keyring"
+                          label="Key Ring *"
+                          notched={isKeyRingLoading ? true : undefined}
+                          displayEmpty={isKeyRingLoading}
+                          error={showKeyRingRequiredError}
+                          disabled={isKeyRingLoading}
+                          value={
+                            isKeyRingLoading
+                              ? ''
+                              : resolvedKeyRingOptions.includes(keyRing)
+                              ? keyRing
+                              : ''
+                          }
+                          renderValue={selected =>
+                            isKeyRingLoading
+                              ? renderSelectLoadingLabel(
+                                  LOADING_KEY_RINGS_LABEL
+                                )
+                              : selected
+                          }
+                          SelectDisplayProps={{
+                            'aria-describedby': showKeyRingRequiredError
+                              ? 'edit-kms-keyring-error-text'
+                              : undefined,
+                            'aria-busy': isKeyRingLoading || undefined
+                          }}
+                          onClose={() => setKeyRingTouched(true)}
+                          onBlur={() => setKeyRingTouched(true)}
+                          onChange={e => {
+                            const nextKeyRing = e.target.value as string;
+                            setKmsKeySelectionMode('select');
+                            if (nextKeyRing === keyRing) {
+                              return;
+                            }
+                            setKeyRing(nextKeyRing);
+                            if (nextKeyRing) {
+                              setKeyRingTouched(false);
+                            }
+                            setCryptoKey('');
+                            setCryptoKeyTouched(false);
+                            setHasFetchedCryptoKeys(false);
+                            setFetchedCryptoKeys([]);
+                          }}
+                        >
+                          {isKeyRingLoading ? (
+                            <MenuItem value="" disabled>
+                              {LOADING_KEY_RINGS_LABEL}
+                            </MenuItem>
+                          ) : resolvedKeyRingOptions.length === 0 ? (
+                            <MenuItem
+                              value="__no_items__"
+                              disabled
+                              className="edit-drawer-subnetwork-empty-item"
+                            >
+                              {NO_KEY_RINGS_LABEL}
+                            </MenuItem>
+                          ) : (
+                            resolvedKeyRingOptions.map(ring => (
+                              <MenuItem key={ring} value={ring}>
+                                {ring}
+                              </MenuItem>
+                            ))
+                          )}
+                        </Select>
+                      </FormControl>
+                      {showKeyRingRequiredError && (
+                        <div
+                          className="edit-drawer-error-text edit-drawer-subnetwork-error-text"
+                          id="edit-kms-keyring-error-text"
+                          role="alert"
+                        >
+                          <span
+                            className="edit-drawer-subnetwork-error-bang"
+                            aria-hidden="true"
+                          >
+                            !
+                          </span>
+                          <span>Key Ring is required.</span>
+                        </div>
+                      )}
+                    </div>
 
-                    <FormControl size="small" fullWidth variant="outlined">
-                      <InputLabel id="edit-kms-key-label">Key *</InputLabel>
-                      <Select
-                        labelId="edit-kms-key-label"
-                        id="edit-kms-key"
-                        label="Key *"
-                        value={cryptoKey}
-                        onChange={e => {
-                          setKmsKeySelectionMode('select');
-                          setCryptoKey(e.target.value as string);
-                        }}
+                    <div className="edit-drawer-col">
+                      <FormControl
+                        size="small"
+                        fullWidth
+                        variant="outlined"
+                        error={showCryptoKeyRequiredError}
                       >
-                        {resolvedCryptoKeyOptions.map(key => (
-                          <MenuItem key={key} value={key}>
-                            {key}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                        <InputLabel
+                          id="edit-kms-key-label"
+                          shrink={isCryptoKeyLoading ? true : undefined}
+                          error={showCryptoKeyRequiredError}
+                        >
+                          Key *
+                        </InputLabel>
+                        <Select
+                          labelId="edit-kms-key-label"
+                          id="edit-kms-key"
+                          label="Key *"
+                          notched={isCryptoKeyLoading ? true : undefined}
+                          displayEmpty={isCryptoKeyLoading}
+                          error={showCryptoKeyRequiredError}
+                          disabled={isCryptoKeyLoading}
+                          value={
+                            isCryptoKeyLoading || !keyRing.trim()
+                              ? ''
+                              : resolvedCryptoKeyOptions.includes(cryptoKey)
+                              ? cryptoKey
+                              : ''
+                          }
+                          renderValue={selected =>
+                            isCryptoKeyLoading
+                              ? renderSelectLoadingLabel(LOADING_KEYS_LABEL)
+                              : selected
+                          }
+                          SelectDisplayProps={{
+                            'aria-describedby': showCryptoKeyRequiredError
+                              ? 'edit-kms-key-error-text'
+                              : undefined,
+                            'aria-busy': isCryptoKeyLoading || undefined
+                          }}
+                          onClose={() => {
+                            if (!isKeyRingLoading || keyRing.trim()) {
+                              setCryptoKeyTouched(true);
+                            }
+                          }}
+                          onBlur={() => {
+                            if (!isKeyRingLoading || keyRing.trim()) {
+                              setCryptoKeyTouched(true);
+                            }
+                          }}
+                          onChange={e => {
+                            const nextKey = e.target.value as string;
+                            setKmsKeySelectionMode('select');
+                            setCryptoKey(nextKey);
+                            if (nextKey) {
+                              setCryptoKeyTouched(false);
+                            }
+                          }}
+                        >
+                          {isCryptoKeyLoading ? (
+                            <MenuItem value="" disabled>
+                              {LOADING_KEYS_LABEL}
+                            </MenuItem>
+                          ) : !keyRing.trim() ? (
+                            <MenuItem
+                              value="__no_items__"
+                              disabled
+                              className="edit-drawer-subnetwork-empty-item"
+                            >
+                              {SELECT_KEY_RING_FIRST_LABEL}
+                            </MenuItem>
+                          ) : resolvedCryptoKeyOptions.length === 0 ? (
+                            <MenuItem
+                              value="__no_items__"
+                              disabled
+                              className="edit-drawer-subnetwork-empty-item"
+                            >
+                              {NO_KEYS_LABEL}
+                            </MenuItem>
+                          ) : (
+                            resolvedCryptoKeyOptions.map(key => (
+                              <MenuItem key={key} value={key}>
+                                {key}
+                              </MenuItem>
+                            ))
+                          )}
+                        </Select>
+                      </FormControl>
+                      {showCryptoKeyRequiredError && (
+                        <div
+                          className="edit-drawer-error-text edit-drawer-subnetwork-error-text"
+                          id="edit-kms-key-error-text"
+                          role="alert"
+                        >
+                          <span
+                            className="edit-drawer-subnetwork-error-bang"
+                            aria-hidden="true"
+                          >
+                            !
+                          </span>
+                          <span>Key is required.</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
                 <div
                   className="edit-drawer-radio-option"
-                  onClick={() => setKmsKeySelectionMode('manual')}
+                  onClick={handleSelectManualKmsMode}
                 >
                   <Radio
                     id="edit-kms-mode-manual"
                     checked={kmsKeySelectionMode === 'manual'}
-                    onChange={() => setKmsKeySelectionMode('manual')}
+                    onChange={handleSelectManualKmsMode}
                     size="small"
                     color="primary"
                   />

@@ -4025,6 +4025,397 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     expect(getNetworkFromSubnetworkMock).not.toHaveBeenCalled();
   });
 
+  it('displays KMS key ring and key loaders, empty-state options, and required errors on close or blur', async () => {
+    let resolveKeyRings: ((rings: string[]) => void) | undefined;
+    let resolveKeys: ((keys: string[]) => void) | undefined;
+
+    const getKeyRingsMock = jest.fn().mockImplementation(
+      () =>
+        new Promise<string[]>(resolve => {
+          resolveKeyRings = resolve;
+        })
+    );
+    const getCryptoKeysMock = jest.fn().mockImplementation(
+      () =>
+        new Promise<string[]>(resolve => {
+          resolveKeys = resolve;
+        })
+    );
+
+    const kmsService = {
+      getRegions: jest.fn().mockResolvedValue([]),
+      createRuntimeProfile: jest.fn(),
+      getKeyRings: getKeyRingsMock,
+      getCryptoKeys: getCryptoKeysMock
+    };
+
+    const getDrawerSaveBtn = () =>
+      Array.from(document.body.querySelectorAll('.edit-drawer-footer button'))
+        .filter(b => b.textContent?.trim() === 'Save')
+        .pop() as HTMLButtonElement;
+
+    const openSelect = async (selector: string) => {
+      const trigger = document.body.querySelector(selector) as HTMLElement;
+      expect(trigger).not.toBeNull();
+      await act(async () => {
+        trigger.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, button: 0 })
+        );
+      });
+    };
+
+    const closeSelectBackdrop = async () => {
+      const backdrops = document.body.querySelectorAll(
+        '.MuiPopover-root .MuiBackdrop-root'
+      );
+      const backdrop = backdrops[backdrops.length - 1] as HTMLElement;
+      expect(backdrop).not.toBeUndefined();
+      await act(async () => {
+        backdrop.click();
+      });
+    };
+
+    await act(async () => {
+      root.render(
+        <NetworkSecurityEditDrawer
+          open={true}
+          config={{
+            networkSource: 'project',
+            primaryNetwork: 'default',
+            subnetwork: 'default',
+            executionIdentity: 'user_account',
+            encryption: 'customer_managed_key'
+          }}
+          networkOptions={['default']}
+          subnetworkOptions={['default']}
+          projectId="test-project"
+          region="us-central1"
+          service={kmsService}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+    });
+
+    // While key rings are loading, Key Ring shows loader and disables Save; no required error yet
+    const keyRingTrigger = document.body.querySelector(
+      '#edit-kms-keyring'
+    ) as HTMLElement;
+    const keyTrigger = document.body.querySelector(
+      '#edit-kms-key'
+    ) as HTMLElement;
+    expect(keyRingTrigger.textContent).toContain('Loading key rings...');
+    expect(keyRingTrigger.getAttribute('aria-busy')).toBe('true');
+    expect(keyRingTrigger.getAttribute('aria-disabled')).toBe('true');
+    expect(keyTrigger.getAttribute('aria-busy')).toBeNull();
+    expect(
+      document.body.querySelector('#edit-kms-keyring-error-text')
+    ).toBeNull();
+    expect(document.body.querySelector('#edit-kms-key-error-text')).toBeNull();
+    expect(getDrawerSaveBtn().disabled).toBe(true);
+
+    // Opening Key while no key ring is selected shows "Select a key ring first" (not empty)
+    // and closing it while key rings are still loading does not prematurely show required error
+    await openSelect('#edit-kms-key');
+    expect(
+      document.body.querySelector(
+        'li[role="option"][data-value="__no_items__"]'
+      )?.textContent
+    ).toBe('Select a key ring first');
+    await closeSelectBackdrop();
+    expect(document.body.querySelector('#edit-kms-key-error-text')).toBeNull();
+
+    // Switching to manual mode with a valid key allows saving even while getKeyRings is pending
+    const manualRadio = document.body.querySelector(
+      '#edit-kms-mode-manual'
+    ) as HTMLInputElement;
+    await act(async () => {
+      manualRadio.click();
+    });
+    const manualInput = document.body.querySelector(
+      '#edit-kms-key-name'
+    ) as HTMLInputElement;
+    const nativeInputSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )?.set;
+    await act(async () => {
+      nativeInputSetter?.call(
+        manualInput,
+        'projects/test-project/locations/us-central1/keyRings/r/cryptoKeys/k'
+      );
+      manualInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(getDrawerSaveBtn().disabled).toBe(false);
+
+    // Switch back to select mode
+    const selectRadio = document.body.querySelector(
+      '#edit-kms-mode-select'
+    ) as HTMLInputElement;
+    await act(async () => {
+      selectRadio.click();
+    });
+
+    // Resolve empty key rings
+    await act(async () => {
+      resolveKeyRings?.([]);
+    });
+    const refreshedKeyRingTrigger = document.body.querySelector(
+      '#edit-kms-keyring'
+    ) as HTMLElement;
+    expect(refreshedKeyRingTrigger.getAttribute('aria-busy')).toBeNull();
+    expect(
+      document.body.querySelector('#edit-kms-keyring-error-text')
+    ).toBeNull();
+    expect(document.body.querySelector('#edit-kms-key-error-text')).toBeNull();
+
+    // Opening empty Key Ring shows "No key rings found" and closing shows "! Key Ring is required."
+    await openSelect('#edit-kms-keyring');
+    const emptyRingOption = document.body.querySelector(
+      'li[role="option"][data-value="__no_items__"]'
+    );
+    expect(emptyRingOption?.textContent).toBe('No key rings found');
+    expect(emptyRingOption?.getAttribute('aria-disabled')).toBe('true');
+    expect(
+      document.body.querySelector('#edit-kms-keyring-error-text')
+    ).toBeNull();
+    await closeSelectBackdrop();
+    expect(
+      document.body.querySelector('#edit-kms-keyring-error-text')?.textContent
+    ).toBe('!Key Ring is required.');
+    expect(refreshedKeyRingTrigger.getAttribute('aria-describedby')).toBe(
+      'edit-kms-keyring-error-text'
+    );
+
+    // Closing Key dropdown without a key ring selected shows "! Key is required."
+    await openSelect('#edit-kms-key');
+    expect(
+      document.body.querySelector(
+        'li[role="option"][data-value="__no_items__"]'
+      )?.textContent
+    ).toBe('Select a key ring first');
+    await closeSelectBackdrop();
+    const refreshedKeyTrigger = document.body.querySelector(
+      '#edit-kms-key'
+    ) as HTMLElement;
+    expect(
+      document.body.querySelector('#edit-kms-key-error-text')?.textContent
+    ).toBe('!Key is required.');
+    expect(refreshedKeyTrigger.getAttribute('aria-describedby')).toBe(
+      'edit-kms-key-error-text'
+    );
+
+    // Switching to manual and back clears touched required errors
+    await act(async () => {
+      (
+        document.body.querySelector('#edit-kms-mode-manual') as HTMLInputElement
+      ).click();
+    });
+    await act(async () => {
+      (
+        document.body.querySelector('#edit-kms-mode-select') as HTMLInputElement
+      ).click();
+    });
+    expect(
+      document.body.querySelector('#edit-kms-keyring-error-text')
+    ).toBeNull();
+    expect(document.body.querySelector('#edit-kms-key-error-text')).toBeNull();
+
+    // Blurring Key Ring without opening also marks it required
+    await act(async () => {
+      const trigger = document.body.querySelector(
+        '#edit-kms-keyring'
+      ) as HTMLElement;
+      trigger.focus();
+      trigger.blur();
+    });
+    expect(
+      document.body.querySelector('#edit-kms-keyring-error-text')?.textContent
+    ).toBe('!Key Ring is required.');
+
+    // Reopen drawer with available key rings and verify key loading, empty key ring, and selection
+    getKeyRingsMock.mockResolvedValueOnce(['empty-ring', 'valid-ring']);
+    await act(async () => {
+      root.render(
+        <NetworkSecurityEditDrawer
+          open={false}
+          config={{
+            networkSource: 'project',
+            primaryNetwork: 'default',
+            subnetwork: 'default',
+            executionIdentity: 'user_account',
+            encryption: 'customer_managed_key'
+          }}
+          networkOptions={['default']}
+          subnetworkOptions={['default']}
+          projectId="test-project"
+          region="us-central1"
+          service={kmsService}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+    });
+    await act(async () => {
+      root.render(
+        <NetworkSecurityEditDrawer
+          open={true}
+          config={{
+            networkSource: 'project',
+            primaryNetwork: 'default',
+            subnetwork: 'default',
+            executionIdentity: 'user_account',
+            encryption: 'customer_managed_key'
+          }}
+          networkOptions={['default']}
+          subnetworkOptions={['default']}
+          projectId="test-project"
+          region="us-central1"
+          service={kmsService}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+    });
+    expect(
+      document.body.querySelector('#edit-kms-keyring-error-text')
+    ).toBeNull();
+
+    // Select 'valid-ring' -> Key shows loader until resolved
+    await openSelect('#edit-kms-keyring');
+    await act(async () => {
+      (
+        document.body.querySelector(
+          'li[role="option"][data-value="valid-ring"]'
+        ) as HTMLElement
+      ).click();
+    });
+    expect(getCryptoKeysMock).toHaveBeenCalledWith(
+      'valid-ring',
+      'test-project',
+      'us-central1'
+    );
+    const loadingKeyTrigger = document.body.querySelector(
+      '#edit-kms-key'
+    ) as HTMLElement;
+    expect(loadingKeyTrigger.textContent).toContain('Loading keys...');
+    expect(loadingKeyTrigger.getAttribute('aria-busy')).toBe('true');
+    expect(getDrawerSaveBtn().disabled).toBe(true);
+
+    await act(async () => {
+      resolveKeys?.(['key-1', 'key-2']);
+    });
+    expect(loadingKeyTrigger.textContent).toBe('key-1');
+    expect(loadingKeyTrigger.getAttribute('aria-busy')).toBeNull();
+    expect(getDrawerSaveBtn().disabled).toBe(false);
+
+    // Switch to 'empty-ring' -> clears stale key, shows loader, then "No keys found"
+    getCryptoKeysMock.mockResolvedValueOnce([]);
+    await openSelect('#edit-kms-keyring');
+    await act(async () => {
+      (
+        document.body.querySelector(
+          'li[role="option"][data-value="empty-ring"]'
+        ) as HTMLElement
+      ).click();
+    });
+    expect(getDrawerSaveBtn().disabled).toBe(true);
+    expect(document.body.querySelector('#edit-kms-key-error-text')).toBeNull();
+    await openSelect('#edit-kms-key');
+    expect(
+      document.body.querySelector(
+        'li[role="option"][data-value="__no_items__"]'
+      )?.textContent
+    ).toBe('No keys found');
+    await closeSelectBackdrop();
+    expect(
+      document.body.querySelector('#edit-kms-key-error-text')?.textContent
+    ).toBe('!Key is required.');
+
+    // API rejection clears loading state and stale key without getting stuck
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      getCryptoKeysMock.mockRejectedValueOnce(new Error('kms keys failed'));
+      await openSelect('#edit-kms-keyring');
+      await act(async () => {
+        (
+          document.body.querySelector(
+            'li[role="option"][data-value="valid-ring"]'
+          ) as HTMLElement
+        ).click();
+      });
+      const failedKeyTrigger = document.body.querySelector(
+        '#edit-kms-key'
+      ) as HTMLElement;
+      expect(failedKeyTrigger.getAttribute('aria-busy')).toBeNull();
+      expect(getDrawerSaveBtn().disabled).toBe(true);
+      await openSelect('#edit-kms-key');
+      expect(
+        document.body.querySelector(
+          'li[role="option"][data-value="__no_items__"]'
+        )?.textContent
+      ).toBe('No keys found');
+      await closeSelectBackdrop();
+
+      getKeyRingsMock.mockRejectedValueOnce(new Error('kms rings failed'));
+      await act(async () => {
+        root.render(
+          <NetworkSecurityEditDrawer
+            open={false}
+            config={{
+              networkSource: 'project',
+              primaryNetwork: 'default',
+              subnetwork: 'default',
+              executionIdentity: 'user_account',
+              encryption: 'customer_managed_key'
+            }}
+            networkOptions={['default']}
+            subnetworkOptions={['default']}
+            projectId="test-project"
+            region="us-central1"
+            service={kmsService}
+            onClose={jest.fn()}
+            onSave={jest.fn()}
+          />
+        );
+      });
+      await act(async () => {
+        root.render(
+          <NetworkSecurityEditDrawer
+            open={true}
+            config={{
+              networkSource: 'project',
+              primaryNetwork: 'default',
+              subnetwork: 'default',
+              executionIdentity: 'user_account',
+              encryption: 'customer_managed_key'
+            }}
+            networkOptions={['default']}
+            subnetworkOptions={['default']}
+            projectId="test-project"
+            region="us-central1"
+            service={kmsService}
+            onClose={jest.fn()}
+            onSave={jest.fn()}
+          />
+        );
+      });
+      const failedRingTrigger = document.body.querySelector(
+        '#edit-kms-keyring'
+      ) as HTMLElement;
+      expect(failedRingTrigger.getAttribute('aria-busy')).toBeNull();
+      await openSelect('#edit-kms-keyring');
+      expect(
+        document.body.querySelector(
+          'li[role="option"][data-value="__no_items__"]'
+        )?.textContent
+      ).toBe('No key rings found');
+      await closeSelectBackdrop();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it('updates warning message for custom network when switching to a region without that subnetwork and recovers on check errors', async () => {
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     try {
