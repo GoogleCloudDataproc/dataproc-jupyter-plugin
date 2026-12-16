@@ -15,7 +15,13 @@
  * limitations under the License.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import {
   Checkbox,
   CircularProgress,
@@ -1778,6 +1784,33 @@ const normalizeSubnetworkOption = (
 ): ISubnetworkOption =>
   typeof option === 'string' ? { name: option } : option;
 
+const LOADING_NETWORKS_LABEL = 'Loading networks...';
+const LOADING_SUBNETWORKS_LABEL = 'Loading subnetworks...';
+
+const getExplicitPrimaryNetwork = (
+  config: INetworkAndSecurityConfig,
+  canResolveFromSubnetwork: boolean
+): string => {
+  const explicitPrimary = config.primaryNetwork?.trim() || '';
+  if (explicitPrimary) {
+    return explicitPrimary;
+  }
+  const fallback = config.networkInThisProject?.trim() || '';
+  if (!fallback || /\/subnetworks\//.test(fallback)) {
+    return '';
+  }
+  const cleanSub = extractSubnetShortName(config.subnetwork);
+  if (
+    canResolveFromSubnetwork &&
+    cleanSub &&
+    fallback === cleanSub &&
+    fallback !== 'default'
+  ) {
+    return '';
+  }
+  return fallback;
+};
+
 export interface INetworkSecurityEditDrawerProps {
   open: boolean;
   config: INetworkAndSecurityConfig;
@@ -1809,13 +1842,18 @@ export const NetworkSecurityEditDrawer: React.FC<
   onClose,
   onSave
 }) => {
+  const canResolveFromSubnetwork = Boolean(
+    !networkOptions && service?.getNetworkFromSubnetwork
+  );
+  const initialExplicitNetwork = getExplicitPrimaryNetwork(
+    config,
+    canResolveFromSubnetwork
+  );
   const shouldResolveNetworkFromSubnetwork = Boolean(
     (config.networkSource ?? 'project') === 'project' &&
-      !config.primaryNetwork &&
-      !config.networkInThisProject &&
+      !initialExplicitNetwork &&
       extractSubnetShortName(config.subnetwork) &&
-      !networkOptions &&
-      service?.getNetworkFromSubnetwork
+      canResolveFromSubnetwork
   );
 
   const [networkSource, setNetworkSource] = useState<NetworkSourceType>(
@@ -1824,7 +1862,7 @@ export const NetworkSecurityEditDrawer: React.FC<
   const [primaryNetwork, setPrimaryNetwork] = useState<string>(
     shouldResolveNetworkFromSubnetwork
       ? ''
-      : config.primaryNetwork || config.networkInThisProject || 'default'
+      : initialExplicitNetwork || 'default'
   );
   const [subnetwork, setSubnetwork] = useState<string>(
     extractSubnetShortName(config.subnetwork) || 'default'
@@ -1875,6 +1913,7 @@ export const NetworkSecurityEditDrawer: React.FC<
     useState<boolean>(false);
   const [isLoadingSharedSubnetworks, setIsLoadingSharedSubnetworks] =
     useState<boolean>(false);
+  const [hasFetchedNetworks, setHasFetchedNetworks] = useState<boolean>(false);
   const [hasFetchedSubnetworks, setHasFetchedSubnetworks] =
     useState<boolean>(false);
   const [hasFetchedSharedSubnetworks, setHasFetchedSharedSubnetworks] =
@@ -1910,23 +1949,48 @@ export const NetworkSecurityEditDrawer: React.FC<
     projectId || ''
   );
   const [resolvedRegion, setResolvedRegion] = useState<string>(region || '');
+  const credentialsPromiseRef = useRef<Promise<
+    { project_id?: string; region_id?: string } | undefined
+  > | null>(null);
+
+  const resolveProjectAndRegion = useCallback(async () => {
+    if (projectId && region) {
+      return { targetProject: projectId, targetRegion: region };
+    }
+    if (!credentialsPromiseRef.current) {
+      credentialsPromiseRef.current = authApi().catch(() => undefined);
+    }
+    const credentials = await credentialsPromiseRef.current;
+    return {
+      targetProject: projectId || credentials?.project_id || '',
+      targetRegion: region || credentials?.region_id || ''
+    };
+  }, [projectId, region]);
 
   useEffect(() => {
     if (!open) {
+      credentialsPromiseRef.current = null;
       setHasResolvedParentNetwork(false);
+      setHasFetchedNetworks(false);
+      setHasFetchedSubnetworks(false);
+      setHasFetchedSharedSubnetworks(false);
+      setIsLoadingNetworks(false);
+      setIsLoadingSubnetworks(false);
+      setIsLoadingSharedSubnetworks(false);
       return;
     }
 
     const nextSource = config.networkSource ?? 'project';
-    const explicitNet =
-      config.primaryNetwork || config.networkInThisProject || '';
+    const explicitNet = getExplicitPrimaryNetwork(
+      config,
+      canResolveFromSubnetwork
+    );
     const cleanSub = extractSubnetShortName(config.subnetwork);
     const needsSubnetLookup = Boolean(
       nextSource === 'project' &&
         !explicitNet &&
         cleanSub &&
-        !networkOptions &&
-        service?.getNetworkFromSubnetwork
+        canResolveFromSubnetwork
     );
 
     setNetworkSource(nextSource);
@@ -1935,8 +1999,6 @@ export const NetworkSecurityEditDrawer: React.FC<
     setSubnetwork(cleanSub || 'default');
     setSharedSubnetwork(extractSubnetShortName(config.sharedSubnetwork));
     setHostProjectId(config.hostProjectId || '');
-    setHasFetchedSubnetworks(false);
-    setHasFetchedSharedSubnetworks(false);
     setSubnetworkTouched(false);
     setNetworkTagsText((config.networkTags || []).join(', '));
     setInternalIpOnly(Boolean(config.internalIpOnly));
@@ -1979,24 +2041,52 @@ export const NetworkSecurityEditDrawer: React.FC<
       setKmsKeyName('');
       setIsValidManualKey(true);
     }
-  }, [open, config, networkOptions, service]);
+  }, [open, config, canResolveFromSubnetwork]);
+
+  const willFetchNetworks = Boolean(
+    networkSource === 'project' && !networkOptions && service?.getNetworks
+  );
+  const willFetchSubnetworks = Boolean(
+    networkSource === 'project' && !subnetworkOptions && service?.getSubnetworks
+  );
+  const willFetchSharedSubnetworks = Boolean(
+    networkSource === 'shared_from_host' &&
+      !sharedSubnetworkOptions &&
+      service?.getSharedVpcSubnetworks
+  );
+  const isPrimaryNetworkLoading =
+    networkSource === 'project' &&
+    (isLoadingNetworks ||
+      !hasResolvedParentNetwork ||
+      (willFetchNetworks && !hasFetchedNetworks));
+  const isSubnetworkLoading =
+    networkSource === 'project' &&
+    (isLoadingSubnetworks ||
+      (willFetchSubnetworks &&
+        (isPrimaryNetworkLoading ||
+          (!hasFetchedSubnetworks && Boolean(primaryNetwork)))));
+  const isSharedSubnetworkLoading =
+    networkSource === 'shared_from_host' &&
+    (isLoadingSharedSubnetworks ||
+      (willFetchSharedSubnetworks && !hasFetchedSharedSubnetworks));
 
   // Load primary networks (and resolve parent network from subnetwork when unset)
   useEffect(() => {
     if (!open || networkSource !== 'project') {
+      setHasFetchedNetworks(false);
+      setIsLoadingNetworks(false);
       return;
     }
     let isMounted = true;
 
     const fetchProjectNetworks = async () => {
-      const explicitNet =
-        config.primaryNetwork || config.networkInThisProject || '';
+      const explicitNet = getExplicitPrimaryNetwork(
+        config,
+        canResolveFromSubnetwork
+      );
       const cleanSub = extractSubnetShortName(config.subnetwork);
       const needsSubnetLookup = Boolean(
-        !explicitNet &&
-          cleanSub &&
-          !networkOptions &&
-          service?.getNetworkFromSubnetwork
+        !explicitNet && cleanSub && canResolveFromSubnetwork
       );
 
       if (needsSubnetLookup || (service?.getNetworks && !networkOptions)) {
@@ -2004,9 +2094,7 @@ export const NetworkSecurityEditDrawer: React.FC<
       }
 
       try {
-        const credentials = await authApi().catch(() => undefined);
-        const targetProject = projectId || credentials?.project_id || '';
-        const targetRegion = region || credentials?.region_id || '';
+        const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
         if (isMounted) {
           setResolvedProject(targetProject);
@@ -2050,12 +2138,12 @@ export const NetworkSecurityEditDrawer: React.FC<
         } else if (needsSubnetLookup) {
           setPrimaryNetwork(targetNetwork);
         }
-
-        if (needsSubnetLookup) {
-          setHasResolvedParentNetwork(true);
-        }
       } finally {
         if (isMounted) {
+          if (needsSubnetLookup) {
+            setHasResolvedParentNetwork(true);
+          }
+          setHasFetchedNetworks(true);
           setIsLoadingNetworks(false);
         }
       }
@@ -2069,10 +2157,10 @@ export const NetworkSecurityEditDrawer: React.FC<
   }, [
     open,
     networkSource,
-    projectId,
-    region,
+    resolveProjectAndRegion,
     service,
     networkOptions,
+    canResolveFromSubnetwork,
     config.primaryNetwork,
     config.networkInThisProject,
     config.subnetwork
@@ -2080,12 +2168,13 @@ export const NetworkSecurityEditDrawer: React.FC<
 
   // Load Shared VPC subnetworks when drawer opens and 'shared_from_host' is selected
   useEffect(() => {
-    if (
-      !open ||
-      networkSource !== 'shared_from_host' ||
-      sharedSubnetworkOptions ||
-      !service?.getSharedVpcSubnetworks
-    ) {
+    if (!open || networkSource !== 'shared_from_host') {
+      setHasFetchedSharedSubnetworks(false);
+      setIsLoadingSharedSubnetworks(false);
+      return;
+    }
+    if (sharedSubnetworkOptions || !service?.getSharedVpcSubnetworks) {
+      setIsLoadingSharedSubnetworks(false);
       return;
     }
     let isMounted = true;
@@ -2093,9 +2182,7 @@ export const NetworkSecurityEditDrawer: React.FC<
     const fetchSharedVpcResources = async () => {
       setIsLoadingSharedSubnetworks(true);
       try {
-        const credentials = await authApi().catch(() => undefined);
-        const targetProject = projectId || credentials?.project_id || '';
-        const targetRegion = region || credentials?.region_id || '';
+        const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
         if (isMounted) {
           setResolvedProject(targetProject);
@@ -2121,15 +2208,12 @@ export const NetworkSecurityEditDrawer: React.FC<
           } else {
             setSharedSubnetwork('');
           }
-          setHasFetchedSharedSubnetworks(true);
         }
       } catch (error) {
         console.error('Failed to load shared VPC subnetworks:', error);
-        if (isMounted) {
-          setHasFetchedSharedSubnetworks(true);
-        }
       } finally {
         if (isMounted) {
+          setHasFetchedSharedSubnetworks(true);
           setIsLoadingSharedSubnetworks(false);
         }
       }
@@ -2143,8 +2227,7 @@ export const NetworkSecurityEditDrawer: React.FC<
   }, [
     open,
     networkSource,
-    projectId,
-    region,
+    resolveProjectAndRegion,
     service,
     sharedSubnetworkOptions
   ]);
@@ -2163,9 +2246,7 @@ export const NetworkSecurityEditDrawer: React.FC<
 
     const fetchKeyRings = async () => {
       try {
-        const credentials = await authApi().catch(() => undefined);
-        const targetProject = projectId || credentials?.project_id || '';
-        const targetRegion = region || credentials?.region_id || '';
+        const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
         if (isMounted) {
           setResolvedProject(targetProject);
@@ -2186,18 +2267,20 @@ export const NetworkSecurityEditDrawer: React.FC<
     return () => {
       isMounted = false;
     };
-  }, [open, encryption, projectId, region, service, keyRingOptions]);
+  }, [open, encryption, resolveProjectAndRegion, service, keyRingOptions]);
 
   // Load subnetworks whenever primaryNetwork changes while drawer is open
   useEffect(() => {
-    if (
-      !open ||
-      networkSource !== 'project' ||
-      !hasResolvedParentNetwork ||
-      !primaryNetwork ||
-      subnetworkOptions ||
-      !service?.getSubnetworks
-    ) {
+    if (!open || networkSource !== 'project') {
+      setHasFetchedSubnetworks(false);
+      setIsLoadingSubnetworks(false);
+      return;
+    }
+    if (isPrimaryNetworkLoading) {
+      return;
+    }
+    if (!primaryNetwork || subnetworkOptions || !service?.getSubnetworks) {
+      setIsLoadingSubnetworks(false);
       return;
     }
     let isMounted = true;
@@ -2205,9 +2288,7 @@ export const NetworkSecurityEditDrawer: React.FC<
     const fetchSubnetworksForNetwork = async () => {
       setIsLoadingSubnetworks(true);
       try {
-        const credentials = await authApi().catch(() => undefined);
-        const targetProject = projectId || credentials?.project_id || '';
-        const targetRegion = region || credentials?.region_id || '';
+        const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
         const subs = await service.getSubnetworks!(
           primaryNetwork,
@@ -2219,7 +2300,6 @@ export const NetworkSecurityEditDrawer: React.FC<
             .map(normalizeSubnetworkOption)
             .filter(opt => Boolean(opt.name));
           setFetchedSubnetworks(normalizedSubs);
-          setHasFetchedSubnetworks(true);
           if (normalizedSubs.length > 0) {
             setSubnetwork(prev =>
               prev && normalizedSubs.some(opt => opt.name === prev)
@@ -2236,10 +2316,10 @@ export const NetworkSecurityEditDrawer: React.FC<
         if (isMounted) {
           setFetchedSubnetworks([]);
           setSubnetwork('');
-          setHasFetchedSubnetworks(true);
         }
       } finally {
         if (isMounted) {
+          setHasFetchedSubnetworks(true);
           setIsLoadingSubnetworks(false);
         }
       }
@@ -2253,10 +2333,9 @@ export const NetworkSecurityEditDrawer: React.FC<
   }, [
     open,
     networkSource,
-    hasResolvedParentNetwork,
+    isPrimaryNetworkLoading,
     primaryNetwork,
-    projectId,
-    region,
+    resolveProjectAndRegion,
     service,
     subnetworkOptions
   ]);
@@ -2276,9 +2355,7 @@ export const NetworkSecurityEditDrawer: React.FC<
 
     const fetchKeysForRing = async () => {
       try {
-        const credentials = await authApi().catch(() => undefined);
-        const targetProject = projectId || credentials?.project_id || '';
-        const targetRegion = region || credentials?.region_id || '';
+        const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
         const keys = await service.getCryptoKeys!(
           keyRing,
@@ -2305,7 +2382,14 @@ export const NetworkSecurityEditDrawer: React.FC<
     return () => {
       isMounted = false;
     };
-  }, [open, encryption, keyRing, projectId, region, service, cryptoKeyOptions]);
+  }, [
+    open,
+    encryption,
+    keyRing,
+    resolveProjectAndRegion,
+    service,
+    cryptoKeyOptions
+  ]);
 
   const resolvedNetworkOptions = React.useMemo(() => {
     const source =
@@ -2363,15 +2447,15 @@ export const NetworkSecurityEditDrawer: React.FC<
   }, [sharedSubnetworkOptions, fetchedSharedSubnetworks, sharedSubnetwork]);
 
   const hasNoSubnetworks =
-    !isLoadingNetworks &&
-    !isLoadingSubnetworks &&
+    !isPrimaryNetworkLoading &&
+    !isSubnetworkLoading &&
     hasFetchedSubnetworks &&
     resolvedSubnetworkOptions.length === 0;
 
   const showSubnetworkRequiredError =
     networkSource === 'project' &&
-    !isLoadingNetworks &&
-    !isLoadingSubnetworks &&
+    !isPrimaryNetworkLoading &&
+    !isSubnetworkLoading &&
     subnetworkTouched &&
     !subnetwork.trim();
 
@@ -2414,7 +2498,7 @@ export const NetworkSecurityEditDrawer: React.FC<
   );
 
   const hasNoSharedSubnetworks =
-    !isLoadingSharedSubnetworks &&
+    !isSharedSubnetworkLoading &&
     (hasFetchedSharedSubnetworks || Boolean(sharedSubnetworkOptions)) &&
     resolvedSharedSubnetworkOptions.length === 0;
 
@@ -2455,6 +2539,17 @@ export const NetworkSecurityEditDrawer: React.FC<
     >
       <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
     </svg>
+  );
+
+  const renderSelectLoadingLabel = (label: string) => (
+    <span className="edit-drawer-select-loading">
+      <CircularProgress
+        size={16}
+        aria-hidden="true"
+        className="edit-drawer-select-spinner"
+      />
+      {label}
+    </span>
   );
 
   const renderFieldHelpIcon = (tooltipText: string) => (
@@ -2500,13 +2595,13 @@ export const NetworkSecurityEditDrawer: React.FC<
   const isSaveDisabled =
     (networkSource === 'project' &&
       (hasNoSubnetworks ||
-        isLoadingNetworks ||
-        isLoadingSubnetworks ||
+        isPrimaryNetworkLoading ||
+        isSubnetworkLoading ||
         !primaryNetwork.trim() ||
         !subnetwork.trim())) ||
     (networkSource === 'shared_from_host' &&
       (hasNoSharedSubnetworks ||
-        isLoadingSharedSubnetworks ||
+        isSharedSubnetworkLoading ||
         !sharedSubnetwork.trim())) ||
     (encryption === 'customer_managed_key' && !hasResolvedKmsKey);
 
@@ -2651,24 +2746,43 @@ export const NetworkSecurityEditDrawer: React.FC<
                         id="edit-primary-network"
                         label="Primary network *"
                         notched
-                        disabled={isLoadingNetworks}
-                        value={primaryNetwork}
+                        displayEmpty={isPrimaryNetworkLoading}
+                        disabled={isPrimaryNetworkLoading}
+                        value={isPrimaryNetworkLoading ? '' : primaryNetwork}
+                        renderValue={selected =>
+                          isPrimaryNetworkLoading
+                            ? renderSelectLoadingLabel(LOADING_NETWORKS_LABEL)
+                            : selected
+                        }
+                        SelectDisplayProps={{
+                          'aria-busy': isPrimaryNetworkLoading || undefined
+                        }}
                         endAdornment={renderFieldHelpIcon(
                           'The Compute Engine network for the cluster VMs.'
                         )}
                         onChange={e => {
-                          setPrimaryNetwork(e.target.value as string);
+                          const nextNetwork = e.target.value as string;
+                          if (nextNetwork === primaryNetwork) {
+                            return;
+                          }
+                          setPrimaryNetwork(nextNetwork);
                           setSubnetwork('');
                           setSubnetworkTouched(false);
                           setHasFetchedSubnetworks(false);
                           setFetchedSubnetworks([]);
                         }}
                       >
-                        {resolvedNetworkOptions.map(net => (
-                          <MenuItem key={net} value={net}>
-                            {net}
+                        {isPrimaryNetworkLoading ? (
+                          <MenuItem value="" disabled>
+                            {LOADING_NETWORKS_LABEL}
                           </MenuItem>
-                        ))}
+                        ) : (
+                          resolvedNetworkOptions.map(net => (
+                            <MenuItem key={net} value={net}>
+                              {net}
+                            </MenuItem>
+                          ))
+                        )}
                       </Select>
                     </FormControl>
                   </div>
@@ -2684,6 +2798,7 @@ export const NetworkSecurityEditDrawer: React.FC<
                     >
                       <InputLabel
                         id="edit-subnetwork-label"
+                        shrink={isSubnetworkLoading ? true : undefined}
                         error={showSubnetworkRequiredError}
                       >
                         Subnetwork *
@@ -2692,18 +2807,29 @@ export const NetworkSecurityEditDrawer: React.FC<
                         labelId="edit-subnetwork-label"
                         id="edit-subnetwork"
                         label="Subnetwork *"
+                        notched={isSubnetworkLoading ? true : undefined}
+                        displayEmpty={isSubnetworkLoading}
                         error={showSubnetworkRequiredError}
-                        disabled={isLoadingSubnetworks}
+                        disabled={isSubnetworkLoading}
                         value={
-                          resolvedSubnetworkOptions.some(
-                            opt => opt.name === subnetwork
-                          )
+                          isSubnetworkLoading
+                            ? ''
+                            : resolvedSubnetworkOptions.some(
+                                opt => opt.name === subnetwork
+                              )
                             ? subnetwork
                             : ''
                         }
-                        renderValue={selected => selected}
+                        renderValue={selected =>
+                          isSubnetworkLoading
+                            ? renderSelectLoadingLabel(
+                                LOADING_SUBNETWORKS_LABEL
+                              )
+                            : selected
+                        }
                         SelectDisplayProps={{
-                          'aria-describedby': subnetworkDescribedBy
+                          'aria-describedby': subnetworkDescribedBy,
+                          'aria-busy': isSubnetworkLoading || undefined
                         }}
                         endAdornment={renderFieldHelpIcon(
                           'The Compute Engine subnetwork with Private Google Access enabled.'
@@ -2725,7 +2851,11 @@ export const NetworkSecurityEditDrawer: React.FC<
                           }
                         }}
                       >
-                        {resolvedSubnetworkOptions.length === 0 ? (
+                        {isSubnetworkLoading ? (
+                          <MenuItem value="" disabled>
+                            {LOADING_SUBNETWORKS_LABEL}
+                          </MenuItem>
+                        ) : resolvedSubnetworkOptions.length === 0 ? (
                           <MenuItem
                             value="__no_items__"
                             disabled
@@ -2877,22 +3007,36 @@ export const NetworkSecurityEditDrawer: React.FC<
                   variant="outlined"
                   className="edit-drawer-select-with-help"
                 >
-                  <InputLabel id="edit-shared-subnetwork-label">
+                  <InputLabel
+                    id="edit-shared-subnetwork-label"
+                    shrink={isSharedSubnetworkLoading ? true : undefined}
+                  >
                     Shared subnetwork *
                   </InputLabel>
                   <Select
                     labelId="edit-shared-subnetwork-label"
                     id="edit-shared-subnetwork"
                     label="Shared subnetwork *"
-                    disabled={isLoadingSharedSubnetworks}
+                    notched={isSharedSubnetworkLoading ? true : undefined}
+                    displayEmpty={isSharedSubnetworkLoading}
+                    disabled={isSharedSubnetworkLoading}
                     value={
-                      resolvedSharedSubnetworkOptions.some(
-                        opt => opt.name === sharedSubnetwork
-                      )
+                      isSharedSubnetworkLoading
+                        ? ''
+                        : resolvedSharedSubnetworkOptions.some(
+                            opt => opt.name === sharedSubnetwork
+                          )
                         ? sharedSubnetwork
                         : ''
                     }
-                    renderValue={selected => selected}
+                    renderValue={selected =>
+                      isSharedSubnetworkLoading
+                        ? renderSelectLoadingLabel(LOADING_SUBNETWORKS_LABEL)
+                        : selected
+                    }
+                    SelectDisplayProps={{
+                      'aria-busy': isSharedSubnetworkLoading || undefined
+                    }}
                     endAdornment={renderFieldHelpIcon(
                       'The Compute Engine subnetwork with Private Google Access enabled.'
                     )}
@@ -2908,7 +3052,11 @@ export const NetworkSecurityEditDrawer: React.FC<
                       setSharedSubnetwork(e.target.value as string)
                     }
                   >
-                    {resolvedSharedSubnetworkOptions.length === 0 ? (
+                    {isSharedSubnetworkLoading ? (
+                      <MenuItem value="" disabled>
+                        {LOADING_SUBNETWORKS_LABEL}
+                      </MenuItem>
+                    ) : resolvedSharedSubnetworkOptions.length === 0 ? (
                       <MenuItem value="__no_items__" disabled>
                         No items to display
                       </MenuItem>
@@ -3024,12 +3172,12 @@ export const NetworkSecurityEditDrawer: React.FC<
               <TextField
                 id="edit-service-account"
                 label="Service account"
+                placeholder="Service account"
                 value={serviceAccount}
                 onChange={e => setServiceAccount(e.target.value)}
                 variant="outlined"
                 size="small"
                 fullWidth
-                InputLabelProps={{ shrink: true }}
               />
               <div className="edit-drawer-helper-text">
                 If not provided, the default GCE service account will be used.{' '}

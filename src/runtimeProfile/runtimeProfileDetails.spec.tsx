@@ -869,6 +869,116 @@ describe('RuntimeProfileDetails Component', () => {
     );
   });
 
+  it('shows loaders on Primary network and Subnetwork in edit flow without flashing default or double-fetching subnetworks', async () => {
+    let resolveParentNet: ((net: string) => void) | undefined;
+    let resolveNetworks: ((nets: string[]) => void) | undefined;
+    let resolveSubnets: ((subs: string[]) => void) | undefined;
+
+    jest
+      .spyOn(runtimeProfileService, 'getNetworkFromSubnetwork')
+      .mockImplementation(
+        () =>
+          new Promise<string>(resolve => {
+            resolveParentNet = resolve;
+          })
+      );
+    jest.spyOn(runtimeProfileService, 'getNetworks').mockImplementation(
+      () =>
+        new Promise<string[]>(resolve => {
+          resolveNetworks = resolve;
+        })
+    );
+    const getSubnetworksSpy = jest
+      .spyOn(runtimeProfileService, 'getSubnetworks')
+      .mockImplementation(
+        () =>
+          new Promise<string[]>(resolve => {
+            resolveSubnets = resolve;
+          })
+      );
+
+    const profileWithCustomSubnet: IRuntimeProfileTemplate = {
+      ...mockProfile,
+      environmentConfig: {
+        executionConfig: {
+          subnetworkUri: 'custom-subnet-2'
+        }
+      }
+    };
+
+    await renderDetails(jest.fn(), undefined, profileWithCustomSubnet);
+
+    const configHeader = container.querySelector(
+      '.runtime-profile-details-section-header.configuration-header'
+    ) as HTMLElement;
+    await act(async () => {
+      configHeader.click();
+    });
+
+    const editNetworkBtn = container.querySelector(
+      'button[aria-label="Edit Network and security"]'
+    ) as HTMLButtonElement;
+    await act(async () => {
+      editNetworkBtn.click();
+    });
+
+    const getSaveBtn = () => {
+      const target = Array.from(
+        document.body.querySelectorAll('.edit-drawer-container')
+      ).find(
+        el =>
+          el.querySelector('.edit-drawer-title')?.textContent ===
+          'Network and security'
+      );
+      return Array.from(
+        target?.querySelectorAll('.edit-drawer-footer button') ?? []
+      ).find(b => b.textContent?.trim() === 'Save') as HTMLButtonElement;
+    };
+
+    const primaryTrigger = document.body.querySelector(
+      '#edit-primary-network'
+    ) as HTMLElement;
+    const subnetworkTrigger = document.body.querySelector(
+      '#edit-subnetwork'
+    ) as HTMLElement;
+
+    // 1. While parent network & network list are fetching: both show loaders, no 'default' flash, no subnetwork fetch yet
+    expect(primaryTrigger.textContent).toContain('Loading networks...');
+    expect(primaryTrigger.getAttribute('aria-busy')).toBe('true');
+    expect(subnetworkTrigger.textContent).toContain('Loading subnetworks...');
+    expect(subnetworkTrigger.textContent).not.toContain('default');
+    expect(subnetworkTrigger.getAttribute('aria-busy')).toBe('true');
+    expect(getSubnetworksSpy).not.toHaveBeenCalled();
+    expect(getSaveBtn().disabled).toBe(true);
+
+    // 2. Resolve parent network & networks -> Primary network updates, Subnetwork stays loading and fetches once
+    await act(async () => {
+      resolveParentNet?.('custom-vpc');
+      resolveNetworks?.(['default', 'custom-vpc']);
+    });
+
+    expect(primaryTrigger.textContent).toBe('custom-vpc');
+    expect(primaryTrigger.getAttribute('aria-busy')).toBeNull();
+    expect(subnetworkTrigger.textContent).toContain('Loading subnetworks...');
+    expect(subnetworkTrigger.textContent).not.toContain('default');
+    expect(getSubnetworksSpy).toHaveBeenCalledTimes(1);
+    expect(getSubnetworksSpy).toHaveBeenCalledWith(
+      'custom-vpc',
+      'test-project',
+      'us-central1'
+    );
+    expect(getSaveBtn().disabled).toBe(true);
+
+    // 3. Resolve subnetworks -> Subnetwork shows saved value and Save becomes enabled
+    await act(async () => {
+      resolveSubnets?.(['custom-subnet-1', 'custom-subnet-2']);
+    });
+
+    expect(subnetworkTrigger.textContent).toBe('custom-subnet-2');
+    expect(subnetworkTrigger.getAttribute('aria-busy')).toBeNull();
+    expect(getSaveBtn().disabled).toBe(false);
+  });
+
   it('should open delete modal, handle Escape/Cancel, and delete or notify on error', async () => {
     const onDeleteSuccessMock = jest.fn();
     await renderDetails(jest.fn(), onDeleteSuccessMock);
