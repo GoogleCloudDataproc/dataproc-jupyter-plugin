@@ -3922,6 +3922,109 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     expect(getDrawerSaveBtn().disabled).toBe(false);
   });
 
+  it('preserves same-name custom VPC and subnetwork without falling back to default when lookup is unavailable or primaryNetwork is explicit', async () => {
+    const getNetworkFromSubnetworkMock = jest.fn();
+    const serviceWithoutLookup = {
+      getRegions: jest.fn().mockResolvedValue([]),
+      createRuntimeProfile: jest.fn()
+    };
+
+    // 1. Static networkOptions provided (lookup unavailable) -> keeps 'prod-vpc' instead of falling back to 'default'
+    await act(async () => {
+      root.render(
+        <NetworkSecurityEditDrawer
+          open={true}
+          config={{
+            networkSource: 'project',
+            networkInThisProject: 'prod-vpc',
+            subnetwork: 'prod-vpc',
+            executionIdentity: 'user_account',
+            encryption: 'google_managed'
+          }}
+          networkOptions={['default', 'prod-vpc']}
+          subnetworkOptions={['prod-vpc']}
+          service={{
+            ...serviceWithoutLookup,
+            getNetworkFromSubnetwork: getNetworkFromSubnetworkMock
+          }}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+    });
+
+    expect(
+      document.body.querySelector('#edit-primary-network')?.textContent
+    ).toBe('prod-vpc');
+    expect(document.body.querySelector('#edit-subnetwork')?.textContent).toBe(
+      'prod-vpc'
+    );
+    expect(getNetworkFromSubnetworkMock).not.toHaveBeenCalled();
+
+    // 2. Service without getNetworkFromSubnetwork -> keeps 'prod-vpc' instead of falling back to 'default'
+    await act(async () => {
+      root.render(
+        <NetworkSecurityEditDrawer
+          open={true}
+          config={{
+            networkSource: 'project',
+            networkInThisProject: 'prod-vpc',
+            subnetwork: 'prod-vpc',
+            executionIdentity: 'user_account',
+            encryption: 'google_managed'
+          }}
+          service={serviceWithoutLookup}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+    });
+
+    expect(
+      document.body.querySelector('#edit-primary-network')?.textContent
+    ).toBe('prod-vpc');
+
+    // 3. Explicit primaryNetwork matching subnetwork -> skips extra getNetworkFromSubnetwork lookup
+    const getNetworksMock = jest
+      .fn()
+      .mockResolvedValue(['default', 'prod-vpc']);
+    const getSubnetworksMock = jest.fn().mockResolvedValue(['prod-vpc']);
+
+    await act(async () => {
+      root.render(
+        <NetworkSecurityEditDrawer
+          open={true}
+          config={{
+            networkSource: 'project',
+            primaryNetwork: 'prod-vpc',
+            networkInThisProject: 'prod-vpc',
+            subnetwork: 'prod-vpc',
+            executionIdentity: 'user_account',
+            encryption: 'google_managed'
+          }}
+          projectId="test-project"
+          region="us-central1"
+          service={{
+            ...serviceWithoutLookup,
+            getNetworks: getNetworksMock,
+            getSubnetworks: getSubnetworksMock,
+            getNetworkFromSubnetwork: getNetworkFromSubnetworkMock
+          }}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+    });
+
+    expect(
+      document.body.querySelector('#edit-primary-network')?.textContent
+    ).toBe('prod-vpc');
+    expect(document.body.querySelector('#edit-subnetwork')?.textContent).toBe(
+      'prod-vpc'
+    );
+    expect(getNetworkFromSubnetworkMock).not.toHaveBeenCalled();
+  });
+
   it('updates warning message for custom network when switching to a region without that subnetwork and recovers on check errors', async () => {
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     try {

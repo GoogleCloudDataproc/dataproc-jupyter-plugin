@@ -1788,7 +1788,8 @@ const LOADING_NETWORKS_LABEL = 'Loading networks...';
 const LOADING_SUBNETWORKS_LABEL = 'Loading subnetworks...';
 
 const getExplicitPrimaryNetwork = (
-  config: INetworkAndSecurityConfig
+  config: INetworkAndSecurityConfig,
+  canResolveFromSubnetwork: boolean
 ): string => {
   const explicitPrimary = config.primaryNetwork?.trim() || '';
   if (explicitPrimary) {
@@ -1799,7 +1800,12 @@ const getExplicitPrimaryNetwork = (
     return '';
   }
   const cleanSub = extractSubnetShortName(config.subnetwork);
-  if (cleanSub && fallback === cleanSub && fallback !== 'default') {
+  if (
+    canResolveFromSubnetwork &&
+    cleanSub &&
+    fallback === cleanSub &&
+    fallback !== 'default'
+  ) {
     return '';
   }
   return fallback;
@@ -1836,13 +1842,18 @@ export const NetworkSecurityEditDrawer: React.FC<
   onClose,
   onSave
 }) => {
-  const initialExplicitNetwork = getExplicitPrimaryNetwork(config);
+  const canResolveFromSubnetwork = Boolean(
+    !networkOptions && service?.getNetworkFromSubnetwork
+  );
+  const initialExplicitNetwork = getExplicitPrimaryNetwork(
+    config,
+    canResolveFromSubnetwork
+  );
   const shouldResolveNetworkFromSubnetwork = Boolean(
     (config.networkSource ?? 'project') === 'project' &&
       !initialExplicitNetwork &&
       extractSubnetShortName(config.subnetwork) &&
-      !networkOptions &&
-      service?.getNetworkFromSubnetwork
+      canResolveFromSubnetwork
   );
 
   const [networkSource, setNetworkSource] = useState<NetworkSourceType>(
@@ -1970,14 +1981,16 @@ export const NetworkSecurityEditDrawer: React.FC<
     }
 
     const nextSource = config.networkSource ?? 'project';
-    const explicitNet = getExplicitPrimaryNetwork(config);
+    const explicitNet = getExplicitPrimaryNetwork(
+      config,
+      canResolveFromSubnetwork
+    );
     const cleanSub = extractSubnetShortName(config.subnetwork);
     const needsSubnetLookup = Boolean(
       nextSource === 'project' &&
         !explicitNet &&
         cleanSub &&
-        !networkOptions &&
-        service?.getNetworkFromSubnetwork
+        canResolveFromSubnetwork
     );
 
     setNetworkSource(nextSource);
@@ -2028,7 +2041,7 @@ export const NetworkSecurityEditDrawer: React.FC<
       setKmsKeyName('');
       setIsValidManualKey(true);
     }
-  }, [open, config, networkOptions, service]);
+  }, [open, config, canResolveFromSubnetwork]);
 
   const willFetchNetworks = Boolean(
     networkSource === 'project' && !networkOptions && service?.getNetworks
@@ -2067,13 +2080,13 @@ export const NetworkSecurityEditDrawer: React.FC<
     let isMounted = true;
 
     const fetchProjectNetworks = async () => {
-      const explicitNet = getExplicitPrimaryNetwork(config);
+      const explicitNet = getExplicitPrimaryNetwork(
+        config,
+        canResolveFromSubnetwork
+      );
       const cleanSub = extractSubnetShortName(config.subnetwork);
       const needsSubnetLookup = Boolean(
-        !explicitNet &&
-          cleanSub &&
-          !networkOptions &&
-          service?.getNetworkFromSubnetwork
+        !explicitNet && cleanSub && canResolveFromSubnetwork
       );
 
       if (needsSubnetLookup || (service?.getNetworks && !networkOptions)) {
@@ -2147,6 +2160,7 @@ export const NetworkSecurityEditDrawer: React.FC<
     resolveProjectAndRegion,
     service,
     networkOptions,
+    canResolveFromSubnetwork,
     config.primaryNetwork,
     config.networkInThisProject,
     config.subnetwork
