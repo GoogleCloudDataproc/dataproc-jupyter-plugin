@@ -55,6 +55,7 @@ import {
   formatMetastoreProperties,
   formatSessionLifecycleProperties,
   AutoscalingEditDrawer,
+  NetworkSecurityEditDrawer,
   SessionLifecycleEditDrawer,
   OtherCustomizationEditDrawer,
   generateRandomHex,
@@ -231,8 +232,6 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     expect(getFieldValue('Metastore')).toBe('Lakehouse runtime catalog');
     expect(getFieldValue('Hive endpoint')).toBe('Disabled');
     expect(getFieldValue('Execution identity')).toBe('User account');
-    expect(getFieldValue('Maximum idle time')).toBe('None');
-    expect(getFieldValue('Maximum session time')).toBe('None');
     expect(getFieldValue('Maximum idle time')).toBe('Default: 60 minutes');
     expect(getFieldValue('Maximum session time')).toBe('Default: 3 days');
   });
@@ -3784,6 +3783,143 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     ).toBe('Additional configuration');
     expect(getNetworkInProjectValue()).toBe('valid-vpc');
     expect(submitBtn?.disabled).toBe(false);
+  });
+
+  it('renders Service account placeholder matching Network tags and displays loaders while fetching subnetworks and resolving subnetwork URIs', async () => {
+    let resolveVpcBSubnets: ((subs: string[]) => void) | undefined;
+    let resolveSharedSubnets:
+      | ((res: { hostProjectId: string; subnetworks: string[] }) => void)
+      | undefined;
+
+    const getNetworksMock = jest
+      .fn()
+      .mockResolvedValue(['default', 'custom-vpc']);
+    const getNetworkFromSubnetworkMock = jest
+      .fn()
+      .mockResolvedValue('custom-vpc');
+    const getSubnetworksMock = jest
+      .fn()
+      .mockImplementation((network: string) => {
+        if (network === 'default') {
+          return Promise.resolve(['default']);
+        }
+        return new Promise<string[]>(resolve => {
+          resolveVpcBSubnets = resolve;
+        });
+      });
+    const getSharedVpcSubnetworksMock = jest.fn().mockImplementation(
+      () =>
+        new Promise<{ hostProjectId: string; subnetworks: string[] }>(
+          resolve => {
+            resolveSharedSubnets = resolve;
+          }
+        )
+    );
+
+    const deferredService = {
+      getRegions: jest.fn().mockResolvedValue([]),
+      createRuntimeProfile: jest.fn(),
+      getNetworks: getNetworksMock,
+      getNetworkFromSubnetwork: getNetworkFromSubnetworkMock,
+      getSubnetworks: getSubnetworksMock,
+      getSharedVpcSubnetworks: getSharedVpcSubnetworksMock
+    };
+
+    const getDrawerSaveBtn = () =>
+      Array.from(document.body.querySelectorAll('.edit-drawer-footer button'))
+        .filter(b => b.textContent?.trim() === 'Save')
+        .pop() as HTMLButtonElement;
+
+    await act(async () => {
+      root.render(
+        <NetworkSecurityEditDrawer
+          open={true}
+          config={{
+            networkSource: 'project',
+            networkInThisProject:
+              'projects/test-project/regions/us-central1/subnetworks/custom-subnet-2',
+            subnetwork:
+              'projects/test-project/regions/us-central1/subnetworks/custom-subnet-2',
+            executionIdentity: 'service_account',
+            serviceAccount: '',
+            encryption: 'google_managed'
+          }}
+          projectId="test-project"
+          region="us-central1"
+          service={deferredService}
+          onClose={jest.fn()}
+          onSave={jest.fn()}
+        />
+      );
+    });
+
+    // Full subnetwork URI in networkInThisProject should resolve its parent network
+    expect(getNetworkFromSubnetworkMock).toHaveBeenCalledWith(
+      'custom-subnet-2',
+      'test-project',
+      'us-central1'
+    );
+    expect(getSubnetworksMock).toHaveBeenCalledTimes(1);
+    expect(getSubnetworksMock).toHaveBeenCalledWith(
+      'custom-vpc',
+      'test-project',
+      'us-central1'
+    );
+
+    // Primary network resolved to 'custom-vpc', while Subnetwork shows loader
+    expect(
+      document.body.querySelector('#edit-primary-network')?.textContent
+    ).toBe('custom-vpc');
+    const subnetTrigger = document.body.querySelector(
+      '#edit-subnetwork'
+    ) as HTMLElement;
+    expect(subnetTrigger.textContent).toContain('Loading subnetworks...');
+    expect(subnetTrigger.getAttribute('aria-busy')).toBe('true');
+    expect(getDrawerSaveBtn().disabled).toBe(true);
+
+    // Service account placeholder should match Network tags style
+    const networkTagsInput = document.body.querySelector(
+      '#edit-network-tags'
+    ) as HTMLInputElement;
+    const serviceAccountInput = document.body.querySelector(
+      '#edit-service-account'
+    ) as HTMLInputElement;
+    expect(networkTagsInput?.getAttribute('placeholder')).toBe('Network tags');
+    expect(serviceAccountInput?.getAttribute('placeholder')).toBe(
+      'Service account'
+    );
+
+    // Resolve subnetworks for custom-vpc
+    await act(async () => {
+      resolveVpcBSubnets?.(['custom-subnet-1', 'custom-subnet-2']);
+    });
+    expect(subnetTrigger.textContent).toBe('custom-subnet-2');
+    expect(subnetTrigger.getAttribute('aria-busy')).toBeNull();
+    expect(getDrawerSaveBtn().disabled).toBe(false);
+
+    // Switch to Shared VPC and verify shared subnetwork loader
+    const sharedRadio = document.body.querySelector(
+      '#edit-network-source-shared'
+    ) as HTMLInputElement;
+    await act(async () => {
+      sharedRadio.click();
+    });
+    const sharedSubnetTrigger = document.body.querySelector(
+      '#edit-shared-subnetwork'
+    ) as HTMLElement;
+    expect(sharedSubnetTrigger.textContent).toContain('Loading subnetworks...');
+    expect(sharedSubnetTrigger.getAttribute('aria-busy')).toBe('true');
+    expect(getDrawerSaveBtn().disabled).toBe(true);
+
+    await act(async () => {
+      resolveSharedSubnets?.({
+        hostProjectId: 'host-proj',
+        subnetworks: ['shared-sub-1']
+      });
+    });
+    expect(sharedSubnetTrigger.textContent).toBe('shared-sub-1');
+    expect(sharedSubnetTrigger.getAttribute('aria-busy')).toBeNull();
+    expect(getDrawerSaveBtn().disabled).toBe(false);
   });
 
   it('updates warning message for custom network when switching to a region without that subnetwork and recovers on check errors', async () => {

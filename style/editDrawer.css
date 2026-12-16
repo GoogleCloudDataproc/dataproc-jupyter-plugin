@@ -1143,6 +1143,21 @@ body[data-jp-theme-name='JupyterLab Dark'] .bucket-browser-item.selected {
   line-height: 1;
 }
 
+.edit-drawer-select-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--jp-ui-font-color2, #5f6368);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edit-drawer-select-spinner {
+  flex-shrink: 0;
+}
+
 .edit-drawer-container
   .MuiOutlinedInput-root.Mui-error
   .MuiOutlinedInput-notchedOutline,
