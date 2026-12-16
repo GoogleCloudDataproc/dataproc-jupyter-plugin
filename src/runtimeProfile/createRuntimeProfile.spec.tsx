@@ -231,8 +231,6 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     expect(getFieldValue('Metastore')).toBe('Lakehouse runtime catalog');
     expect(getFieldValue('Hive endpoint')).toBe('Disabled');
     expect(getFieldValue('Execution identity')).toBe('User account');
-    expect(getFieldValue('Maximum idle time')).toBe('None');
-    expect(getFieldValue('Maximum session time')).toBe('None');
     expect(getFieldValue('Maximum idle time')).toBe('Default: 60 minutes');
     expect(getFieldValue('Maximum session time')).toBe('Default: 3 days');
   });
