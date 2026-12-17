@@ -1414,7 +1414,7 @@ body[data-jp-theme-name='JupyterLab Dark']
   overflow-wrap: break-word;
 }
 
-.edit-drawer-subnetwork-empty-item.MuiMenuItem-root {
+.edit-drawer-select-empty-item.MuiMenuItem-root {
   font-style: italic;
   font-size: 13px;
   line-height: 18px;
@@ -1423,28 +1423,28 @@ body[data-jp-theme-name='JupyterLab Dark']
 }
 
 body[data-jp-theme-light='false']
-  .edit-drawer-subnetwork-empty-item.MuiMenuItem-root,
+  .edit-drawer-select-empty-item.MuiMenuItem-root,
 body[data-jp-theme-name='JupyterLab Dark']
-  .edit-drawer-subnetwork-empty-item.MuiMenuItem-root {
+  .edit-drawer-select-empty-item.MuiMenuItem-root {
   color: var(--jp-ui-font-color2, #9aa0a6);
 }
 
-.edit-drawer-subnetwork-error-text {
+.edit-drawer-field-error-text {
   align-items: center;
   gap: 5px;
   margin-top: 4px;
   padding-left: 4px;
 }
 
-.edit-drawer-subnetwork-error-bang {
+.edit-drawer-field-error-bang {
   font-weight: 700;
   font-size: 13px;
   line-height: 16px;
   flex-shrink: 0;
 }
 
-body[data-jp-theme-light='false'] .edit-drawer-subnetwork-error-text,
-body[data-jp-theme-name='JupyterLab Dark'] .edit-drawer-subnetwork-error-text {
+body[data-jp-theme-light='false'] .edit-drawer-field-error-text,
+body[data-jp-theme-name='JupyterLab Dark'] .edit-drawer-field-error-text {
   color: var(--jp-error-color1, #f44336);
 }
 

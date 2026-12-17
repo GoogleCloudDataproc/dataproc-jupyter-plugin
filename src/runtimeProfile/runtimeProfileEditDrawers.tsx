@@ -33,6 +33,7 @@ import {
   MenuItem,
   Radio,
   Select,
+  SelectProps,
   TextField,
   Tooltip
 } from '@mui/material';
@@ -1786,6 +1787,167 @@ const normalizeSubnetworkOption = (
 
 const LOADING_NETWORKS_LABEL = 'Loading networks...';
 const LOADING_SUBNETWORKS_LABEL = 'Loading subnetworks...';
+const LOADING_KEY_RINGS_LABEL = 'Loading key rings...';
+const LOADING_KEYS_LABEL = 'Loading keys...';
+const NO_KEY_RINGS_LABEL = 'No key rings found';
+const NO_KEYS_LABEL = 'No keys found';
+const KEY_RINGS_LOAD_ERROR_LABEL = "Couldn't load key rings";
+const KEYS_LOAD_ERROR_LABEL = "Couldn't load keys";
+const KEY_RINGS_LOAD_ERROR_MESSAGE =
+  'Couldn\'t load key rings. Use "Enter key manually" below.';
+const KEYS_LOAD_ERROR_MESSAGE =
+  'Couldn\'t load keys. Use "Enter key manually" below.';
+const SELECT_KEY_RING_HELPER_TEXT = 'Select a key ring to see its keys';
+
+const renderSelectLoadingLabel = (label: string) => (
+  <span className="edit-drawer-select-loading">
+    <CircularProgress
+      size={16}
+      aria-hidden="true"
+      className="edit-drawer-select-spinner"
+    />
+    {label}
+  </span>
+);
+
+interface IEditDrawerSelectFieldProps {
+  id: string;
+  labelId: string;
+  label: string;
+  value: string;
+  isLoading: boolean;
+  loadingLabel: string;
+  emptyLabel: string;
+  hasOptions: boolean;
+  children: React.ReactNode;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  className?: string;
+  formControlRef?: React.Ref<HTMLDivElement>;
+  endAdornment?: React.ReactNode;
+  menuProps?: SelectProps<string>['MenuProps'];
+  onOpen?: () => void;
+  onClose?: () => void;
+  onBlur?: () => void;
+  errorMessage?: string;
+  errorId?: string;
+  helperText?: string;
+  helperId?: string;
+  ariaDescribedBy?: string;
+}
+
+const EditDrawerSelectField: React.FC<IEditDrawerSelectFieldProps> = ({
+  id,
+  labelId,
+  label,
+  value,
+  isLoading,
+  loadingLabel,
+  emptyLabel,
+  hasOptions,
+  children,
+  onChange,
+  disabled = false,
+  className,
+  formControlRef,
+  endAdornment,
+  menuProps,
+  onOpen,
+  onClose,
+  onBlur,
+  errorMessage,
+  errorId,
+  helperText,
+  helperId,
+  ariaDescribedBy
+}) => {
+  const hasError = Boolean(errorMessage);
+  const describedBy =
+    ariaDescribedBy ??
+    (helperText && helperId
+      ? helperId
+      : hasError && errorId
+      ? errorId
+      : undefined);
+
+  return (
+    <div className="edit-drawer-col">
+      <FormControl
+        ref={formControlRef}
+        size="small"
+        fullWidth
+        variant="outlined"
+        error={hasError}
+        className={className}
+      >
+        <InputLabel
+          id={labelId}
+          shrink={isLoading ? true : undefined}
+          error={hasError}
+        >
+          {label}
+        </InputLabel>
+        <Select
+          labelId={labelId}
+          id={id}
+          label={label}
+          notched={isLoading ? true : undefined}
+          displayEmpty={isLoading}
+          error={hasError}
+          disabled={isLoading || disabled}
+          value={isLoading ? '' : value}
+          renderValue={selected =>
+            isLoading ? renderSelectLoadingLabel(loadingLabel) : selected
+          }
+          SelectDisplayProps={{
+            'aria-describedby': describedBy,
+            'aria-busy': isLoading || undefined
+          }}
+          endAdornment={endAdornment}
+          MenuProps={menuProps}
+          onOpen={onOpen}
+          onClose={onClose}
+          onBlur={onBlur}
+          onChange={e => onChange(e.target.value as string)}
+        >
+          {isLoading ? (
+            <MenuItem value="" disabled>
+              {loadingLabel}
+            </MenuItem>
+          ) : !hasOptions ? (
+            <MenuItem
+              value="__no_items__"
+              disabled
+              className="edit-drawer-select-empty-item"
+            >
+              {emptyLabel}
+            </MenuItem>
+          ) : (
+            children
+          )}
+        </Select>
+      </FormControl>
+      {helperText ? (
+        <div className="edit-drawer-helper-text" id={helperId}>
+          {helperText}
+        </div>
+      ) : (
+        hasError && (
+          <div
+            className="edit-drawer-error-text edit-drawer-field-error-text"
+            id={errorId}
+            role="alert"
+          >
+            <span className="edit-drawer-field-error-bang" aria-hidden="true">
+              !
+            </span>
+            <span>{errorMessage}</span>
+          </div>
+        )
+      )}
+    </div>
+  );
+};
 
 const getExplicitPrimaryNetwork = (
   config: INetworkAndSecurityConfig,
@@ -1913,12 +2075,23 @@ export const NetworkSecurityEditDrawer: React.FC<
     useState<boolean>(false);
   const [isLoadingSharedSubnetworks, setIsLoadingSharedSubnetworks] =
     useState<boolean>(false);
+  const [isLoadingKeyRings, setIsLoadingKeyRings] = useState<boolean>(false);
+  const [isLoadingCryptoKeys, setIsLoadingCryptoKeys] =
+    useState<boolean>(false);
   const [hasFetchedNetworks, setHasFetchedNetworks] = useState<boolean>(false);
   const [hasFetchedSubnetworks, setHasFetchedSubnetworks] =
     useState<boolean>(false);
   const [hasFetchedSharedSubnetworks, setHasFetchedSharedSubnetworks] =
     useState<boolean>(false);
+  const [hasFetchedKeyRings, setHasFetchedKeyRings] = useState<boolean>(false);
+  const [hasFetchedCryptoKeys, setHasFetchedCryptoKeys] =
+    useState<boolean>(false);
   const [subnetworkTouched, setSubnetworkTouched] = useState<boolean>(false);
+  const [keyRingTouched, setKeyRingTouched] = useState<boolean>(false);
+  const [cryptoKeyTouched, setCryptoKeyTouched] = useState<boolean>(false);
+  const [keyRingLoadFailed, setKeyRingLoadFailed] = useState<boolean>(false);
+  const [cryptoKeyLoadFailed, setCryptoKeyLoadFailed] =
+    useState<boolean>(false);
   const subnetworkFormControlRef = useRef<HTMLDivElement>(null);
   const [subnetworkMenuWidth, setSubnetworkMenuWidth] = useState<
     number | undefined
@@ -1967,6 +2140,22 @@ export const NetworkSecurityEditDrawer: React.FC<
     };
   }, [projectId, region]);
 
+  const resetKeyRingState = useCallback(() => {
+    setHasFetchedKeyRings(false);
+    setIsLoadingKeyRings(false);
+    setFetchedKeyRings([]);
+    setKeyRingLoadFailed(false);
+    setKeyRingTouched(false);
+  }, []);
+
+  const resetCryptoKeyState = useCallback(() => {
+    setHasFetchedCryptoKeys(false);
+    setIsLoadingCryptoKeys(false);
+    setFetchedCryptoKeys([]);
+    setCryptoKeyLoadFailed(false);
+    setCryptoKeyTouched(false);
+  }, []);
+
   useEffect(() => {
     if (!open) {
       credentialsPromiseRef.current = null;
@@ -2000,6 +2189,8 @@ export const NetworkSecurityEditDrawer: React.FC<
     setSharedSubnetwork(extractSubnetShortName(config.sharedSubnetwork));
     setHostProjectId(config.hostProjectId || '');
     setSubnetworkTouched(false);
+    setKeyRingTouched(false);
+    setCryptoKeyTouched(false);
     setNetworkTagsText((config.networkTags || []).join(', '));
     setInternalIpOnly(Boolean(config.internalIpOnly));
     setExecutionIdentity(config.executionIdentity ?? 'user_account');
@@ -2069,6 +2260,23 @@ export const NetworkSecurityEditDrawer: React.FC<
     networkSource === 'shared_from_host' &&
     (isLoadingSharedSubnetworks ||
       (willFetchSharedSubnetworks && !hasFetchedSharedSubnetworks));
+  const willFetchKeyRings = Boolean(
+    encryption === 'customer_managed_key' &&
+      !keyRingOptions &&
+      service?.getKeyRings
+  );
+  const willFetchCryptoKeys = Boolean(
+    encryption === 'customer_managed_key' &&
+      Boolean(keyRing) &&
+      !cryptoKeyOptions &&
+      service?.getCryptoKeys
+  );
+  const isKeyRingLoading =
+    encryption === 'customer_managed_key' &&
+    (isLoadingKeyRings || (willFetchKeyRings && !hasFetchedKeyRings));
+  const isCryptoKeyLoading =
+    encryption === 'customer_managed_key' &&
+    (isLoadingCryptoKeys || (willFetchCryptoKeys && !hasFetchedCryptoKeys));
 
   // Load primary networks (and resolve parent network from subnetwork when unset)
   useEffect(() => {
@@ -2234,17 +2442,22 @@ export const NetworkSecurityEditDrawer: React.FC<
 
   // Load KMS Key Rings only when 'customer_managed_key' radio option is selected
   useEffect(() => {
-    if (
-      !open ||
-      encryption !== 'customer_managed_key' ||
-      keyRingOptions ||
-      !service?.getKeyRings
-    ) {
+    if (!open || encryption !== 'customer_managed_key') {
+      resetKeyRingState();
+      return;
+    }
+    if (keyRingOptions || !service?.getKeyRings) {
+      setIsLoadingKeyRings(false);
+      setKeyRingLoadFailed(false);
       return;
     }
     let isMounted = true;
 
     const fetchKeyRings = async () => {
+      setIsLoadingKeyRings(true);
+      setHasFetchedKeyRings(false);
+      setFetchedKeyRings([]);
+      setKeyRingLoadFailed(false);
       try {
         const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
@@ -2259,6 +2472,15 @@ export const NetworkSecurityEditDrawer: React.FC<
         }
       } catch (error) {
         console.error('Failed to load KMS key rings:', error);
+        if (isMounted) {
+          setFetchedKeyRings([]);
+          setKeyRingLoadFailed(true);
+        }
+      } finally {
+        if (isMounted) {
+          setHasFetchedKeyRings(true);
+          setIsLoadingKeyRings(false);
+        }
       }
     };
 
@@ -2267,7 +2489,14 @@ export const NetworkSecurityEditDrawer: React.FC<
     return () => {
       isMounted = false;
     };
-  }, [open, encryption, resolveProjectAndRegion, service, keyRingOptions]);
+  }, [
+    open,
+    encryption,
+    resolveProjectAndRegion,
+    resetKeyRingState,
+    service,
+    keyRingOptions
+  ]);
 
   // Load subnetworks whenever primaryNetwork changes while drawer is open
   useEffect(() => {
@@ -2342,18 +2571,22 @@ export const NetworkSecurityEditDrawer: React.FC<
 
   // Load KMS CryptoKeys whenever keyRing changes while drawer is open
   useEffect(() => {
-    if (
-      !open ||
-      encryption !== 'customer_managed_key' ||
-      !keyRing ||
-      cryptoKeyOptions ||
-      !service?.getCryptoKeys
-    ) {
+    if (!open || encryption !== 'customer_managed_key' || !keyRing) {
+      resetCryptoKeyState();
+      return;
+    }
+    if (cryptoKeyOptions || !service?.getCryptoKeys) {
+      setIsLoadingCryptoKeys(false);
+      setCryptoKeyLoadFailed(false);
       return;
     }
     let isMounted = true;
 
     const fetchKeysForRing = async () => {
+      setIsLoadingCryptoKeys(true);
+      setHasFetchedCryptoKeys(false);
+      setFetchedCryptoKeys([]);
+      setCryptoKeyLoadFailed(false);
       try {
         const { targetProject, targetRegion } = await resolveProjectAndRegion();
 
@@ -2368,12 +2601,22 @@ export const NetworkSecurityEditDrawer: React.FC<
             setCryptoKey(prev =>
               prev && keys.includes(prev) ? prev : keys[0]
             );
+            setCryptoKeyTouched(false);
           } else {
             setCryptoKey('');
           }
         }
       } catch (error) {
         console.error('Failed to load KMS crypto keys:', error);
+        if (isMounted) {
+          setFetchedCryptoKeys([]);
+          setCryptoKeyLoadFailed(true);
+        }
+      } finally {
+        if (isMounted) {
+          setHasFetchedCryptoKeys(true);
+          setIsLoadingCryptoKeys(false);
+        }
       }
     };
 
@@ -2387,6 +2630,7 @@ export const NetworkSecurityEditDrawer: React.FC<
     encryption,
     keyRing,
     resolveProjectAndRegion,
+    resetCryptoKeyState,
     service,
     cryptoKeyOptions
   ]);
@@ -2524,6 +2768,42 @@ export const NetworkSecurityEditDrawer: React.FC<
     return source;
   }, [cryptoKeyOptions, fetchedCryptoKeys, cryptoKey]);
 
+  const hasSelectedKeyRing = Boolean(keyRing.trim());
+  const isSelectKmsActive =
+    encryption === 'customer_managed_key' && kmsKeySelectionMode === 'select';
+  const showKeyRingLoadError =
+    isSelectKmsActive && !isKeyRingLoading && keyRingLoadFailed;
+  const showKeyRingRequiredError =
+    isSelectKmsActive &&
+    !isKeyRingLoading &&
+    !keyRingLoadFailed &&
+    keyRingTouched &&
+    !hasSelectedKeyRing;
+  const keyRingErrorMessage = showKeyRingLoadError
+    ? KEY_RINGS_LOAD_ERROR_MESSAGE
+    : showKeyRingRequiredError
+    ? 'Key Ring is required.'
+    : '';
+
+  const showCryptoKeyLoadError =
+    isSelectKmsActive &&
+    hasSelectedKeyRing &&
+    !isCryptoKeyLoading &&
+    cryptoKeyLoadFailed;
+  const showCryptoKeyRequiredError =
+    isSelectKmsActive &&
+    hasSelectedKeyRing &&
+    !isCryptoKeyLoading &&
+    !cryptoKeyLoadFailed &&
+    cryptoKeyTouched &&
+    !cryptoKey.trim();
+  const cryptoKeyErrorMessage = showCryptoKeyLoadError
+    ? KEYS_LOAD_ERROR_MESSAGE
+    : showCryptoKeyRequiredError
+    ? 'Key is required.'
+    : '';
+  const showSelectKeyRingHelper = !isCryptoKeyLoading && !hasSelectedKeyRing;
+
   const openExternalLink = (url: string) => {
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -2539,17 +2819,6 @@ export const NetworkSecurityEditDrawer: React.FC<
     >
       <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
     </svg>
-  );
-
-  const renderSelectLoadingLabel = (label: string) => (
-    <span className="edit-drawer-select-loading">
-      <CircularProgress
-        size={16}
-        aria-hidden="true"
-        className="edit-drawer-select-spinner"
-      />
-      {label}
-    </span>
   );
 
   const renderFieldHelpIcon = (tooltipText: string) => (
@@ -2585,6 +2854,12 @@ export const NetworkSecurityEditDrawer: React.FC<
     setIsValidManualKey(value === '' || KMS_KEY_REGEX.test(value.trim()));
   };
 
+  const handleSelectManualKmsMode = () => {
+    setKmsKeySelectionMode('manual');
+    setKeyRingTouched(false);
+    setCryptoKeyTouched(false);
+  };
+
   const hasResolvedKmsKey =
     kmsKeySelectionMode === 'manual'
       ? Boolean(kmsKeyName.trim()) &&
@@ -2603,7 +2878,10 @@ export const NetworkSecurityEditDrawer: React.FC<
       (hasNoSharedSubnetworks ||
         isSharedSubnetworkLoading ||
         !sharedSubnetwork.trim())) ||
-    (encryption === 'customer_managed_key' && !hasResolvedKmsKey);
+    (encryption === 'customer_managed_key' &&
+      ((kmsKeySelectionMode === 'select' &&
+        (isKeyRingLoading || isCryptoKeyLoading)) ||
+        !hasResolvedKmsKey));
 
   const handleSave = () => {
     if (isSaveDisabled) {
@@ -2787,120 +3065,68 @@ export const NetworkSecurityEditDrawer: React.FC<
                     </FormControl>
                   </div>
 
-                  <div className="edit-drawer-col">
-                    <FormControl
-                      ref={subnetworkFormControlRef}
-                      size="small"
-                      fullWidth
-                      variant="outlined"
-                      error={showSubnetworkRequiredError}
-                      className="edit-drawer-select-with-help"
-                    >
-                      <InputLabel
-                        id="edit-subnetwork-label"
-                        shrink={isSubnetworkLoading ? true : undefined}
-                        error={showSubnetworkRequiredError}
-                      >
-                        Subnetwork *
-                      </InputLabel>
-                      <Select
-                        labelId="edit-subnetwork-label"
-                        id="edit-subnetwork"
-                        label="Subnetwork *"
-                        notched={isSubnetworkLoading ? true : undefined}
-                        displayEmpty={isSubnetworkLoading}
-                        error={showSubnetworkRequiredError}
-                        disabled={isSubnetworkLoading}
-                        value={
-                          isSubnetworkLoading
-                            ? ''
-                            : resolvedSubnetworkOptions.some(
-                                opt => opt.name === subnetwork
-                              )
-                            ? subnetwork
-                            : ''
-                        }
-                        renderValue={selected =>
-                          isSubnetworkLoading
-                            ? renderSelectLoadingLabel(
-                                LOADING_SUBNETWORKS_LABEL
-                              )
-                            : selected
-                        }
-                        SelectDisplayProps={{
-                          'aria-describedby': subnetworkDescribedBy,
-                          'aria-busy': isSubnetworkLoading || undefined
-                        }}
-                        endAdornment={renderFieldHelpIcon(
-                          'The Compute Engine subnetwork with Private Google Access enabled.'
-                        )}
-                        MenuProps={subnetworkMenuProps}
-                        onOpen={() => {
-                          const width =
-                            subnetworkFormControlRef.current?.clientWidth;
-                          if (width) {
-                            setSubnetworkMenuWidth(width);
-                          }
-                        }}
-                        onClose={() => setSubnetworkTouched(true)}
-                        onChange={e => {
-                          const nextVal = e.target.value as string;
-                          setSubnetwork(nextVal);
-                          if (nextVal) {
-                            setSubnetworkTouched(false);
-                          }
-                        }}
-                      >
-                        {isSubnetworkLoading ? (
-                          <MenuItem value="" disabled>
-                            {LOADING_SUBNETWORKS_LABEL}
-                          </MenuItem>
-                        ) : resolvedSubnetworkOptions.length === 0 ? (
-                          <MenuItem
-                            value="__no_items__"
-                            disabled
-                            className="edit-drawer-subnetwork-empty-item"
-                          >
-                            No subnetworks with Private Google Access enabled.
-                          </MenuItem>
-                        ) : (
-                          resolvedSubnetworkOptions.map(sub => (
-                            <MenuItem
-                              key={sub.name}
-                              value={sub.name}
-                              className="edit-drawer-subnetwork-menu-item"
-                            >
-                              <span className="edit-drawer-subnetwork-option">
-                                <span className="edit-drawer-subnetwork-option-name">
-                                  {sub.name}
-                                </span>
-                                {sub.ipCidrRange && (
-                                  <span className="edit-drawer-subnetwork-option-cidr">
-                                    {`IP Range: ${sub.ipCidrRange}`}
-                                  </span>
-                                )}
-                              </span>
-                            </MenuItem>
-                          ))
-                        )}
-                      </Select>
-                    </FormControl>
-                    {showSubnetworkRequiredError && (
-                      <div
-                        className="edit-drawer-error-text edit-drawer-subnetwork-error-text"
-                        id="edit-subnetwork-error-text"
-                        role="alert"
-                      >
-                        <span
-                          className="edit-drawer-subnetwork-error-bang"
-                          aria-hidden="true"
-                        >
-                          !
-                        </span>
-                        <span>Subnetwork is required.</span>
-                      </div>
+                  <EditDrawerSelectField
+                    formControlRef={subnetworkFormControlRef}
+                    className="edit-drawer-select-with-help"
+                    id="edit-subnetwork"
+                    labelId="edit-subnetwork-label"
+                    label="Subnetwork *"
+                    isLoading={isSubnetworkLoading}
+                    loadingLabel={LOADING_SUBNETWORKS_LABEL}
+                    emptyLabel="No subnetworks with Private Google Access enabled."
+                    hasOptions={resolvedSubnetworkOptions.length > 0}
+                    value={
+                      resolvedSubnetworkOptions.some(
+                        opt => opt.name === subnetwork
+                      )
+                        ? subnetwork
+                        : ''
+                    }
+                    ariaDescribedBy={subnetworkDescribedBy}
+                    endAdornment={renderFieldHelpIcon(
+                      'The Compute Engine subnetwork with Private Google Access enabled.'
                     )}
-                  </div>
+                    menuProps={subnetworkMenuProps}
+                    onOpen={() => {
+                      const width =
+                        subnetworkFormControlRef.current?.clientWidth;
+                      if (width) {
+                        setSubnetworkMenuWidth(width);
+                      }
+                    }}
+                    onClose={() => setSubnetworkTouched(true)}
+                    onChange={nextVal => {
+                      setSubnetwork(nextVal);
+                      if (nextVal) {
+                        setSubnetworkTouched(false);
+                      }
+                    }}
+                    errorMessage={
+                      showSubnetworkRequiredError
+                        ? 'Subnetwork is required.'
+                        : ''
+                    }
+                    errorId="edit-subnetwork-error-text"
+                  >
+                    {resolvedSubnetworkOptions.map(sub => (
+                      <MenuItem
+                        key={sub.name}
+                        value={sub.name}
+                        className="edit-drawer-subnetwork-menu-item"
+                      >
+                        <span className="edit-drawer-subnetwork-option">
+                          <span className="edit-drawer-subnetwork-option-name">
+                            {sub.name}
+                          </span>
+                          {sub.ipCidrRange && (
+                            <span className="edit-drawer-subnetwork-option-cidr">
+                              {`IP Range: ${sub.ipCidrRange}`}
+                            </span>
+                          )}
+                        </span>
+                      </MenuItem>
+                    ))}
+                  </EditDrawerSelectField>
                 </div>
 
                 {hasNoSubnetworks && (
@@ -3311,58 +3537,107 @@ export const NetworkSecurityEditDrawer: React.FC<
                     className="edit-drawer-row"
                     style={{ flex: 1, width: '100%' }}
                   >
-                    <FormControl size="small" fullWidth variant="outlined">
-                      <InputLabel id="edit-kms-keyring-label">
-                        Key Ring *
-                      </InputLabel>
-                      <Select
-                        labelId="edit-kms-keyring-label"
-                        id="edit-kms-keyring"
-                        label="Key Ring *"
-                        value={keyRing}
-                        onChange={e => {
-                          setKmsKeySelectionMode('select');
-                          setKeyRing(e.target.value as string);
-                        }}
-                      >
-                        {resolvedKeyRingOptions.map(ring => (
-                          <MenuItem key={ring} value={ring}>
-                            {ring}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                    <EditDrawerSelectField
+                      id="edit-kms-keyring"
+                      labelId="edit-kms-keyring-label"
+                      label="Key Ring *"
+                      isLoading={isKeyRingLoading}
+                      loadingLabel={LOADING_KEY_RINGS_LABEL}
+                      emptyLabel={
+                        keyRingLoadFailed
+                          ? KEY_RINGS_LOAD_ERROR_LABEL
+                          : NO_KEY_RINGS_LABEL
+                      }
+                      hasOptions={resolvedKeyRingOptions.length > 0}
+                      value={
+                        resolvedKeyRingOptions.includes(keyRing) ? keyRing : ''
+                      }
+                      onClose={() => setKeyRingTouched(true)}
+                      onBlur={() => setKeyRingTouched(true)}
+                      onChange={nextKeyRing => {
+                        setKmsKeySelectionMode('select');
+                        if (nextKeyRing === keyRing) {
+                          return;
+                        }
+                        setKeyRing(nextKeyRing);
+                        if (nextKeyRing) {
+                          setKeyRingTouched(false);
+                        }
+                        setCryptoKey('');
+                        resetCryptoKeyState();
+                      }}
+                      errorMessage={keyRingErrorMessage}
+                      errorId="edit-kms-keyring-error-text"
+                    >
+                      {resolvedKeyRingOptions.map(ring => (
+                        <MenuItem key={ring} value={ring}>
+                          {ring}
+                        </MenuItem>
+                      ))}
+                    </EditDrawerSelectField>
 
-                    <FormControl size="small" fullWidth variant="outlined">
-                      <InputLabel id="edit-kms-key-label">Key *</InputLabel>
-                      <Select
-                        labelId="edit-kms-key-label"
-                        id="edit-kms-key"
-                        label="Key *"
-                        value={cryptoKey}
-                        onChange={e => {
-                          setKmsKeySelectionMode('select');
-                          setCryptoKey(e.target.value as string);
-                        }}
-                      >
-                        {resolvedCryptoKeyOptions.map(key => (
-                          <MenuItem key={key} value={key}>
-                            {key}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
+                    <EditDrawerSelectField
+                      id="edit-kms-key"
+                      labelId="edit-kms-key-label"
+                      label="Key *"
+                      isLoading={isCryptoKeyLoading}
+                      disabled={!hasSelectedKeyRing}
+                      loadingLabel={LOADING_KEYS_LABEL}
+                      emptyLabel={
+                        cryptoKeyLoadFailed
+                          ? KEYS_LOAD_ERROR_LABEL
+                          : NO_KEYS_LABEL
+                      }
+                      hasOptions={resolvedCryptoKeyOptions.length > 0}
+                      value={
+                        hasSelectedKeyRing &&
+                        resolvedCryptoKeyOptions.includes(cryptoKey)
+                          ? cryptoKey
+                          : ''
+                      }
+                      onClose={() => {
+                        if (hasSelectedKeyRing) {
+                          setCryptoKeyTouched(true);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (hasSelectedKeyRing) {
+                          setCryptoKeyTouched(true);
+                        }
+                      }}
+                      onChange={nextKey => {
+                        setKmsKeySelectionMode('select');
+                        setCryptoKey(nextKey);
+                        if (nextKey) {
+                          setCryptoKeyTouched(false);
+                        }
+                      }}
+                      helperText={
+                        showSelectKeyRingHelper
+                          ? SELECT_KEY_RING_HELPER_TEXT
+                          : undefined
+                      }
+                      helperId="edit-kms-key-helper-text"
+                      errorMessage={cryptoKeyErrorMessage}
+                      errorId="edit-kms-key-error-text"
+                    >
+                      {resolvedCryptoKeyOptions.map(key => (
+                        <MenuItem key={key} value={key}>
+                          {key}
+                        </MenuItem>
+                      ))}
+                    </EditDrawerSelectField>
                   </div>
                 )}
 
                 <div
                   className="edit-drawer-radio-option"
-                  onClick={() => setKmsKeySelectionMode('manual')}
+                  onClick={handleSelectManualKmsMode}
                 >
                   <Radio
                     id="edit-kms-mode-manual"
                     checked={kmsKeySelectionMode === 'manual'}
-                    onChange={() => setKmsKeySelectionMode('manual')}
+                    onChange={handleSelectManualKmsMode}
                     size="small"
                     color="primary"
                   />
