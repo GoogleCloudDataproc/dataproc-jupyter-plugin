@@ -2879,8 +2879,9 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
       (editButtons[4] as HTMLButtonElement).click();
     });
 
-    // Should not fetch shared VPC subnetworks when 'project' network source is selected
-    expect(sharedVpcSpy).not.toHaveBeenCalled();
+    // Shared VPC host project and subnetworks are fetched on drawer open,
+    // even while the 'project' network source is selected.
+    expect(sharedVpcSpy).toHaveBeenCalledTimes(1);
 
     const getSaveBtn = () =>
       Array.from(
@@ -2898,6 +2899,7 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
       sharedRadio.click();
     });
 
+    // Switching the radio must not trigger another fetch.
     expect(sharedVpcSpy).toHaveBeenCalledTimes(1);
     expect(
       document.body.querySelector('.edit-drawer-info-banner-text')?.textContent
@@ -2959,6 +2961,50 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
       googleManagedRadio.click();
     });
     expect(getSaveBtn()?.disabled).toBe(false);
+  });
+
+  it('shows the Shared VPC host project in the option title on drawer open before the shared radio is selected', async () => {
+    const sharedVpcSpy = jest
+      .spyOn(mockService, 'getSharedVpcSubnetworks')
+      .mockResolvedValue({
+        hostProjectId: 'my-host-project',
+        subnetworks: [{ name: 'shared-sub' }]
+      });
+
+    await act(async () => {
+      root.render(<CreateRuntimeProfileComponent service={mockService} />);
+    });
+    await expandAdditionalConfig();
+
+    const editButtons = container.querySelectorAll(
+      '.section-detail-edit-button'
+    );
+    await act(async () => {
+      (editButtons[4] as HTMLButtonElement).click();
+    });
+
+    // 'project' radio is selected by default, yet the host project is resolved.
+    const projectRadio = document.body.querySelector(
+      '#edit-network-source-project'
+    ) as HTMLInputElement;
+    expect(projectRadio?.checked).toBe(true);
+    expect(sharedVpcSpy).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain(
+      'Networks shared from host project: "my-host-project"'
+    );
+
+    // Selecting the shared radio reuses the already-fetched data.
+    const sharedRadio = document.body.querySelector(
+      '#edit-network-source-shared'
+    ) as HTMLInputElement;
+    await act(async () => {
+      sharedRadio.click();
+    });
+    expect(sharedVpcSpy).toHaveBeenCalledTimes(1);
+    expect(
+      (document.body.querySelector('#edit-shared-subnetwork') as HTMLElement)
+        ?.textContent
+    ).toBe('shared-sub');
   });
 
   it('validates Autoscaling, SessionLifecycle, and OtherCustomization edit drawers', async () => {

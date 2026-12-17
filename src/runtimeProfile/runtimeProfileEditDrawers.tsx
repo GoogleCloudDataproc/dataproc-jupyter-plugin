@@ -2166,9 +2166,12 @@ export const NetworkSecurityEditDrawer: React.FC<
     config.subnetwork
   ]);
 
-  // Load Shared VPC subnetworks when drawer opens and 'shared_from_host' is selected
+  // Load Shared VPC host project and subnetworks when the drawer opens,
+  // regardless of the selected network source, so the host project name is
+  // visible in the 'Networks shared from host project' option title before
+  // the user selects it.
   useEffect(() => {
-    if (!open || networkSource !== 'shared_from_host') {
+    if (!open) {
       setHasFetchedSharedSubnetworks(false);
       setIsLoadingSharedSubnetworks(false);
       return;
@@ -2224,13 +2227,7 @@ export const NetworkSecurityEditDrawer: React.FC<
     return () => {
       isMounted = false;
     };
-  }, [
-    open,
-    networkSource,
-    resolveProjectAndRegion,
-    service,
-    sharedSubnetworkOptions
-  ]);
+  }, [open, resolveProjectAndRegion, service, sharedSubnetworkOptions]);
 
   // Load KMS Key Rings only when 'customer_managed_key' radio option is selected
   useEffect(() => {
