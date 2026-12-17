@@ -159,8 +159,8 @@ export const CUSTOM_CONTAINERS =
   'https://cloud.google.com/dataproc-serverless/docs/guides/custom-containers';
 export const SHARED_VPC = 'https://cloud.google.com/vpc/docs/shared-vpc';
 
-export const CONTAINER_REGISTERY_PATH = '/gcr';
-export const ARTIFACT_REGISTERY_PATH = '/artifacts';
+export const CONTAINER_REGISTRY_PATH = '/gcr';
+export const ARTIFACT_REGISTRY_PATH = '/artifacts';
 export const METASTORE_MESSAGE =
   'We recommend this option to persist table metadata when the batch finishes processing. A metastore can be shared across many serverless batches in different projects and GCP regions.';
 export const METASTORE_LOADING_LABEL =
