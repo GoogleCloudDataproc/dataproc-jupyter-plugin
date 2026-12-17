@@ -21,8 +21,8 @@ import LeftArrowIcon from '../../style/icons/left_arrow_icon.svg';
 import {
   ARCHIVE_FILES_MESSAGE,
   ARGUMENTS_MESSAGE,
-  ARTIFACT_REGISTERY_PATH,
-  CONTAINER_REGISTERY_PATH,
+  ARTIFACT_REGISTRY_PATH,
+  CONTAINER_REGISTRY_PATH,
   CUSTOM_CONTAINERS,
   CUSTOM_CONTAINER_MESSAGE,
   CUSTOM_CONTAINER_MESSAGE_PART,
@@ -300,10 +300,10 @@ function CreateBatch({
   const [userAccountSelected, setUserAccountSelected] = useState('');
   const [apiDialogOpen, setApiDialogOpen] = useState(false);
   const [enableLink, setEnableLink] = useState('');
-  const containerRegistryUrl = getConsoleUrl(CONTAINER_REGISTERY_PATH, {
+  const containerRegistryUrl = getConsoleUrl(CONTAINER_REGISTRY_PATH, {
     globalOnly: true
   });
-  const artifactRegistryUrl = getConsoleUrl(ARTIFACT_REGISTERY_PATH);
+  const artifactRegistryUrl = getConsoleUrl(ARTIFACT_REGISTRY_PATH);
   const securityKeyUrl = getConsoleUrl(
     `${SECURITY_KEY_PATH}?project=${projectName}`
   );

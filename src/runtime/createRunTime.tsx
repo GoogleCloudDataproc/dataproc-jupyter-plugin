@@ -21,9 +21,9 @@ import { IThemeManager, Notification } from '@jupyterlab/apputils';
 import {
   API_HEADER_BEARER,
   API_HEADER_CONTENT_TYPE,
-  ARTIFACT_REGISTERY_PATH,
+  ARTIFACT_REGISTRY_PATH,
   gcpServiceUrls,
-  CONTAINER_REGISTERY_PATH,
+  CONTAINER_REGISTRY_PATH,
   CUSTOM_CONTAINERS,
   CUSTOM_CONTAINER_MESSAGE,
   CUSTOM_CONTAINER_MESSAGE_PART,
@@ -276,10 +276,10 @@ function CreateRunTime({
   const [apiDialogOpen, setApiDialogOpen] = useState(false);
   const [lightningEngineEnabled, setLightningEngineEnabled] = useState(false);
   const [enableLink, setEnableLink] = useState('');
-  const containerRegistryUrl = getConsoleUrl(CONTAINER_REGISTERY_PATH, {
+  const containerRegistryUrl = getConsoleUrl(CONTAINER_REGISTRY_PATH, {
     globalOnly: true
   });
-  const artifactRegistryUrl = getConsoleUrl(ARTIFACT_REGISTERY_PATH);
+  const artifactRegistryUrl = getConsoleUrl(ARTIFACT_REGISTRY_PATH);
   const securityKeyUrl = getConsoleUrl(SECURITY_KEY_PATH);
   const runtimeOptions = [
     {
