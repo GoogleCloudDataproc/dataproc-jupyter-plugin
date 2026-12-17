@@ -24,7 +24,7 @@ import { requestAPI } from '../handler/handler';
 import {
   API_HEADER_BEARER,
   API_HEADER_CONTENT_TYPE,
-  CLOUD_COMPOSER_API,
+  DATAPROC_API_PATH,
   DCU_HOURS,
   GB_MONTHS,
   HTTP_METHOD,
@@ -46,6 +46,7 @@ import {
 import { KernelSpecAPI } from '@jupyterlab/services';
 import { DataprocLoggingService } from './loggingService';
 import { IThemeManager, Notification } from '@jupyterlab/apputils';
+import { getConsoleUrl } from './consoleUrl';
 
 export interface IAuthCredentials {
   access_token?: string;
@@ -478,10 +479,6 @@ export const lastModifiedFormat = (lastModifiedDate: Date) => {
   return Math.floor(seconds) + ' seconds ago';
 };
 
-export const extractUrl = () => {
-  return CLOUD_COMPOSER_API;
-};
-
 export function assumeNeverHit(_: never): void {}
 export interface IBatchInfoResponse {
   uuid: string;
@@ -556,7 +553,11 @@ export const handleApiError = (
   if (responseResult?.error?.code) {
     const currentError = responseResult.error.message;
     if (responseResult.error.code === 403) {
-      const link = `https://console.cloud.google.com/apis/library/dataproc.googleapis.com?project=${credentials?.project_id}`;
+      const link =
+        getConsoleUrl(
+          `${DATAPROC_API_PATH}?project=${credentials?.project_id}`,
+          { globalOnly: true }
+        ) ?? '';
       setEnableLink(link);
       setApiDialogOpen(true);
       setPollingDisabled(true);

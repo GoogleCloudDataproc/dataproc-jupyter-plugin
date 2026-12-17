@@ -23,6 +23,30 @@ import {
   DialogContentText,
   DialogTitle
 } from '@mui/material';
+import { getConsoleUrl } from './consoleUrl';
+
+const CONSOLE_HOST_PATTERN = /^console(\.[a-z0-9-]+)?\.cloud\.google\.com$/i;
+
+function isAllowedAuthorizationUrl(rawUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') {
+    return false;
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  const isConsoleHost =
+    CONSOLE_HOST_PATTERN.test(hostname) ||
+    hostname === 'console.developers.google.com';
+  if (!isConsoleHost) {
+    return true;
+  }
+  const allowedOrigin = getConsoleUrl('');
+  return allowedOrigin !== null && parsed.origin === allowedOrigin;
+}
 
 interface IErrorPopupProps {
   onCancel: () => void;
@@ -35,8 +59,12 @@ function ErrorPopup({ onCancel, errorPopupOpen, errorMsg }: IErrorPopupProps) {
     'Dataproc does not have the necessary permissions to run your workload using end user credentials'
   );
 
-  const urlMatch = errorMsg.match(/(https:\/\/[^\s]+)/);
-  const authorizationUrl = urlMatch ? urlMatch[0] : '';
+  const urlMatch = isDataprocPermissionError
+    ? errorMsg.match(/(https:\/\/[^\s]+)/)
+    : null;
+  const candidateUrl = urlMatch ? urlMatch[0] : '';
+  const authorizationUrl =
+    candidateUrl && isAllowedAuthorizationUrl(candidateUrl) ? candidateUrl : '';
 
   const getDisplayMessage = () => {
     if (isDataprocPermissionError && authorizationUrl) {
@@ -48,9 +76,7 @@ function ErrorPopup({ onCancel, errorPopupOpen, errorMsg }: IErrorPopupProps) {
         .replace(authorizationUrl, '')
         .trim();
     }
-    return authorizationUrl
-      ? errorMsg.replace(authorizationUrl, '').trim()
-      : errorMsg;
+    return errorMsg;
   };
 
   const displayMessage = getDisplayMessage();

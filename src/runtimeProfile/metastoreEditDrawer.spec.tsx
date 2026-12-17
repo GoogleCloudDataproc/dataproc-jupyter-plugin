@@ -82,9 +82,11 @@ import {
 import { metastoreServiceListAPI } from '../utils/metastoreService';
 import {
   METASTORE_API_NOT_ENABLED_MESSAGE,
-  METASTORE_API_URL
+  METASTORE_API_PATH
 } from '../utils/const';
+import { GLOBAL_CONSOLE_ORIGIN } from '../utils/consoleUrl';
 import { Notification } from '@jupyterlab/apputils';
+import { PageConfig } from '@jupyterlab/coreutils';
 
 describe('MetastoreEditDrawer & Metastore Flow', () => {
   const initialLakehouseConfig: IMetastoreConfig = {
@@ -547,7 +549,7 @@ describe('MetastoreEditDrawer interactions', () => {
     expect(saveButton().disabled).toBe(true);
   });
 
-  it('shows the API Not Enabled dialog and opens METASTORE_API_URL on Enable when Dataproc Metastore API is disabled', async () => {
+  it('shows the API Not Enabled dialog and opens METASTORE_API_PATH on Enable when Dataproc Metastore API is disabled', async () => {
     const notifySpy = jest.spyOn(Notification, 'emit').mockImplementation();
     const openSpy = jest.spyOn(window, 'open').mockImplementation();
     (metastoreServiceListAPI as jest.Mock).mockRejectedValueOnce(
@@ -575,7 +577,7 @@ describe('MetastoreEditDrawer interactions', () => {
     await click(enableBtn);
 
     expect(openSpy).toHaveBeenCalledWith(
-      `${METASTORE_API_URL}?project=my-project`,
+      `${GLOBAL_CONSOLE_ORIGIN}${METASTORE_API_PATH}?project=my-project`,
       '_blank'
     );
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
@@ -583,6 +585,51 @@ describe('MetastoreEditDrawer interactions', () => {
     openSpy.mockRestore();
     notifySpy.mockRestore();
   });
+
+  it.each([
+    {
+      label: 'jurisdictional Console origin',
+      options: {
+        consoleOrigin: 'https://console.eu.cloud.google.com',
+        consoleOriginManaged: 'true'
+      } as Record<string, string>
+    },
+    {
+      label: 'managed host without Console origin',
+      options: {
+        consoleOriginManaged: 'true'
+      } as Record<string, string>
+    }
+  ])(
+    'hides Enable button in API Not Enabled dialog on a $label',
+    async ({ options }) => {
+      const getOptionSpy = jest
+        .spyOn(PageConfig, 'getOption')
+        .mockImplementation((key: string) => options[key] ?? '');
+      (metastoreServiceListAPI as jest.Mock).mockRejectedValueOnce(
+        Object.assign(
+          new Error(
+            'Dataproc Metastore API has not been used in project my-project before or it is disabled'
+          ),
+          { errorResponse: { error: { code: 403 } } }
+        )
+      );
+
+      await renderDrawer();
+      await click(cards()[1]);
+      await wait();
+
+      const dialog = document.body.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(dialog?.textContent).toContain(METASTORE_API_NOT_ENABLED_MESSAGE);
+      const enableBtn = Array.from(
+        dialog?.querySelectorAll('button') ?? []
+      ).find(b => b.textContent?.trim() === 'Enable');
+      expect(enableBtn).toBeUndefined();
+
+      getOptionSpy.mockRestore();
+    }
+  );
 
   it('closes the API Not Enabled dialog on Cancel without opening a link', async () => {
     const openSpy = jest.spyOn(window, 'open').mockImplementation();
