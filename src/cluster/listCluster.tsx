@@ -24,7 +24,7 @@ import stopIcon from '../../style/icons/stop_icon.svg';
 import clusterRunningIcon from '../../style/icons/cluster_running_icon.svg';
 import clusterErrorIcon from '../../style/icons/cluster_error_icon.svg';
 import {
-  CREATE_CLUSTER_URL,
+  CREATE_CLUSTER_PATH,
   ClusterStatus,
   STATUS_CREATING,
   STATUS_DELETING,
@@ -39,6 +39,7 @@ import GlobalFilter from '../utils/globalFilter';
 import TableData from '../utils/tableData';
 import { PaginationView } from '../utils/paginationView';
 import { ICellProps } from '../utils/utils';
+import { getConsoleUrl } from '../utils/consoleUrl';
 
 import restartIcon from '../../style/icons/restart_icon.svg';
 import restartDisableIcon from '../../style/icons/restart_icon_disable.svg';
@@ -439,25 +440,31 @@ function ListCluster({
     usePagination
   );
 
+  const createClusterUrl = getConsoleUrl(
+    `${CREATE_CLUSTER_PATH}?project=${projectId}`
+  );
+
   return (
     <div>
-      <div className="create-cluster-overlay">
-        <div
-          role="button"
-          className="create-cluster-sub-overlay"
-          onClick={() => {
-            window.open(`${CREATE_CLUSTER_URL}?project=${projectId}`, '_blank');
-          }}
-        >
-          <div className="create-icon">
-            <iconCreateCluster.react
-              tag="div"
-              className="logo-alignment-style"
-            />
+      {createClusterUrl && (
+        <div className="create-cluster-overlay">
+          <div
+            role="button"
+            className="create-cluster-sub-overlay"
+            onClick={() => {
+              window.open(createClusterUrl, '_blank');
+            }}
+          >
+            <div className="create-icon">
+              <iconCreateCluster.react
+                tag="div"
+                className="logo-alignment-style"
+              />
+            </div>
+            <div className="create-text">Create cluster</div>
           </div>
-          <div className="create-text">Create cluster</div>
         </div>
-      </div>
+      )}
 
       {clustersList.length > 0 ? (
         <div>

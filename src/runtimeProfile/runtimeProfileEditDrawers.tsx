@@ -101,7 +101,7 @@ import {
   LIGHTNING_ENGINE_CHECKBOX_LABEL,
   LIGHTNING_ENGINE_DOC,
   NETWORK_TAG_MESSAGE,
-  SECURITY_KEY,
+  SECURITY_KEY_PATH,
   SERVICE_ACCOUNT,
   SHARED_VPC,
   TIER_PREMIUM_DESC,
@@ -124,6 +124,7 @@ import {
   DEFAULT_MIN_EXECUTORS
 } from './runtimeProfileConstants';
 import { authApi } from '../utils/utils';
+import { getConsoleUrl } from '../utils/consoleUrl';
 
 export const RUNTIME_VERSION_OPTIONS: string[] = [
   '4.0 LTS (Spark 4.2, Java 25, Scala 2.13)',
@@ -2804,6 +2805,8 @@ export const NetworkSecurityEditDrawer: React.FC<
     : '';
   const showSelectKeyRingHelper = !isCryptoKeyLoading && !hasSelectedKeyRing;
 
+  const securityKeyUrl = getConsoleUrl(SECURITY_KEY_PATH);
+
   const openExternalLink = (url: string) => {
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -3489,25 +3492,30 @@ export const NetworkSecurityEditDrawer: React.FC<
               <div className="edit-drawer-option-content">
                 <div className="edit-drawer-option-title">Cloud KMS key</div>
                 <div className="edit-drawer-helper-text">
-                  Keys owned by customers{' '}
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    className="section-detail-link"
-                    onClick={e => {
-                      e.stopPropagation();
-                      openExternalLink(SECURITY_KEY);
-                    }}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openExternalLink(SECURITY_KEY);
-                      }
-                    }}
-                  >
-                    Learn more
-                  </span>
+                  Keys owned by customers
+                  {securityKeyUrl && (
+                    <>
+                      {' '}
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        className="section-detail-link"
+                        onClick={e => {
+                          e.stopPropagation();
+                          openExternalLink(securityKeyUrl);
+                        }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openExternalLink(securityKeyUrl);
+                          }
+                        }}
+                      >
+                        Learn more
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

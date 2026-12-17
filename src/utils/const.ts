@@ -19,10 +19,7 @@ import { requestAPI } from '../handler/handler';
 const { version, name } = require('../../package.json');
 export const VERSION_DETAIL = version;
 export const PLUGIN_NAME = name;
-export const CREATE_CLUSTER_URL =
-  'https://console.cloud.google.com/dataproc/clusters';
-export const CREATE_BATCH_URL =
-  'https://console.cloud.google.com/dataproc/batches/create';
+export const CREATE_CLUSTER_PATH = '/dataproc/clusters';
 
 interface IGcpUrlResponseData {
   dataproc_url: string;
@@ -61,7 +58,6 @@ export const gcpServiceUrls = (async () => {
     STORAGE_UPLOAD: storage_upload_url.toString()
   };
 })();
-export const VIEW_LOGS_URL = 'https://console.cloud.google.com/logs';
 export const POLLING_TIME_LIMIT = 10000;
 export const POLLING_IMPORT_ERROR = 30000;
 export const API_HEADER_CONTENT_TYPE = 'application/json';
@@ -140,12 +136,12 @@ export const ARGUMENTS_MESSAGE =
   'Additional arguments to pass to the main class. Press Return after each argument.';
 export const MAX_RESTART_MESSAGE =
   'Leave blank if you do not want to allow automatic restarts on job failure. ';
-export const VIEW_LOGS_CLUSTER_URL =
-  'https://console.cloud.google.com/logs/query;query=resource.type="cloud_dataproc_cluster" resource.labels.cluster_name=';
-export const VIEW_LOGS_SESSION_URL =
-  'https://console.cloud.google.com/logs/query;query=resource.type="cloud_dataproc_session"';
-export const VIEW_LOGS_BATCH_URL =
-  'https://console.cloud.google.com/logs/query;query=resource.type="cloud_dataproc_batch"';
+export const VIEW_LOGS_CLUSTER_PATH =
+  '/logs/query;query=resource.type="cloud_dataproc_cluster" resource.labels.cluster_name=';
+export const VIEW_LOGS_SESSION_PATH =
+  '/logs/query;query=resource.type="cloud_dataproc_session"';
+export const VIEW_LOGS_BATCH_PATH =
+  '/logs/query;query=resource.type="cloud_dataproc_batch"';
 export const RESTART_JOB_URL =
   'https://cloud.google.com/dataproc/docs/concepts/jobs/restartable-jobs';
 export const SELF_MANAGED_CLUSTER =
@@ -154,8 +150,7 @@ export const DATAPROC_TIER_DOC =
   'https://docs.cloud.google.com/managed-spark/docs/tiers';
 export const LIGHTNING_ENGINE_DOC =
   'https://cloud.google.com/dataproc-serverless/docs/guides/lightning-engine';
-export const SECURITY_KEY =
-  'https://console.cloud.google.com/security/kms/keyrings';
+export const SECURITY_KEY_PATH = '/security/kms/keyrings';
 export const SERVICE_ACCOUNT =
   'https://cloud.google.com/compute/docs/access/service-accounts';
 export const STAGING_BUCKET_LEARN_MORE =
@@ -164,8 +159,8 @@ export const CUSTOM_CONTAINERS =
   'https://cloud.google.com/dataproc-serverless/docs/guides/custom-containers';
 export const SHARED_VPC = 'https://cloud.google.com/vpc/docs/shared-vpc';
 
-export const CONTAINER_REGISTERY = 'https://console.cloud.google.com/gcr';
-export const ARTIFACT_REGISTERY = 'https://console.cloud.google.com/artifacts';
+export const CONTAINER_REGISTERY_PATH = '/gcr';
+export const ARTIFACT_REGISTERY_PATH = '/artifacts';
 export const METASTORE_MESSAGE =
   'We recommend this option to persist table metadata when the batch finishes processing. A metastore can be shared across many serverless batches in different projects and GCP regions.';
 export const METASTORE_LOADING_LABEL =
@@ -300,9 +295,6 @@ export const TierDisplayNameMap = new Map<string, string>([
   ['standard', 'Standard']
 ]);
 
-export const CLOUD_COMPOSER_API =
-  'https://console.developers.google.com/apis/api/composer.googleapis.com';
-
 export const DATAPROC_SERVICE_NAME = 'dataproc';
 export const BIGQUERY_SERVICE_NAME = 'bigquery';
 
@@ -310,11 +302,14 @@ export const PAGE_SIZE = 50;
 
 export const DEFAULT_PUBLIC_PROJECT_ID = 'bigquery-public-data';
 
-export const BIGQUERY_API_URL =
-  'https://console.cloud.google.com/apis/library/bigquery.googleapis.com';
+export const DATAPROC_API_PATH = '/apis/library/dataproc.googleapis.com';
 
-export const METASTORE_API_URL =
-  'https://console.cloud.google.com/apis/library/metastore.googleapis.com';
+export const BIGQUERY_API_PATH = '/apis/library/bigquery.googleapis.com';
+
+export const RESOURCE_MANAGER_API_PATH =
+  '/apis/library/cloudresourcemanager.googleapis.com';
+
+export const METASTORE_API_PATH = '/apis/library/metastore.googleapis.com';
 export const METASTORE_API_NOT_ENABLED_MESSAGE =
   'The Dataproc Metastore API is not enabled for this project.';
 

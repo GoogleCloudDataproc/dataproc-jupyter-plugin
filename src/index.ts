@@ -36,13 +36,17 @@ import { Panel, Title, Widget } from '@lumino/widgets';
 import { AuthLogin } from './login/authLogin';
 import { KernelAPI, KernelSpecAPI } from '@jupyterlab/services';
 import { authApi, iconDisplay } from './utils/utils';
+import { getConsoleUrl } from './utils/consoleUrl';
 import { dpmsWidget } from './dpms/dpmsWidget';
 import dpmsIcon from '../style/icons/dpms_icon.svg';
 import datasetExplorerIcon from '../style/icons/dataset_explorer_icon.svg';
 import { INotebookTracker, NotebookPanel } from '@jupyterlab/notebook';
 import {
+  BIGQUERY_API_PATH,
+  DATAPROC_API_PATH,
   PLUGIN_ID,
   PLUGIN_NAME,
+  RESOURCE_MANAGER_API_PATH,
   TITLE_LAUNCHER_CATEGORY,
   VERSION_DETAIL
 } from './utils/const';
@@ -205,7 +209,10 @@ const extension: JupyterFrontEndPlugin<void> = {
             errorMessage: 'Cloud Dataproc API has not been used in project',
             checkType: 'dataproc',
             notificationMessage: 'The Cloud Dataproc API is not enabled.',
-            enableLink: `https://console.cloud.google.com/apis/library/dataproc.googleapis.com?project=${credentials?.project_id}`
+            enableLink: getConsoleUrl(
+              `${DATAPROC_API_PATH}?project=${credentials?.project_id}`,
+              { globalOnly: true }
+            )
           },
           {
             response: bigqueryDatasetsResponse,
@@ -213,7 +220,10 @@ const extension: JupyterFrontEndPlugin<void> = {
             checkType: 'bigquery',
             errorMessage: 'has not enabled BigQuery',
             notificationMessage: 'The BigQuery API is not enabled.',
-            enableLink: `https://console.cloud.google.com/apis/library/bigquery.googleapis.com?project=${credentials?.project_id}`
+            enableLink: getConsoleUrl(
+              `${BIGQUERY_API_PATH}?project=${credentials?.project_id}`,
+              { globalOnly: true }
+            )
           }
         ];
         apiChecks.forEach(check => {
@@ -222,14 +232,19 @@ const extension: JupyterFrontEndPlugin<void> = {
             check.checkType === 'dataproc'
           ) {
             if (check.response && check.response.is_enabled === false) {
+              const enableLink = check.enableLink;
               Notification.error(check.notificationMessage, {
-                actions: [
-                  {
-                    label: 'Enable',
-                    callback: () => window.open(check.enableLink, '_blank'),
-                    displayType: 'link'
-                  }
-                ],
+                ...(enableLink
+                  ? {
+                      actions: [
+                        {
+                          label: 'Enable',
+                          callback: () => window.open(enableLink, '_blank'),
+                          displayType: 'link' as const
+                        }
+                      ]
+                    }
+                  : {}),
                 autoClose: 5000
               });
             }
@@ -381,7 +396,10 @@ const extension: JupyterFrontEndPlugin<void> = {
         const notificationMessage =
           'Cloud Resource Manager API is not enabled. Please enable the API and restart the instance to view Dataproc Serverless Notebooks.';
         const credentials = await authApi();
-        const enableLink = `https://console.cloud.google.com/apis/library/cloudresourcemanager.googleapis.com?project=${credentials?.project_id}`;
+        const enableLink = getConsoleUrl(
+          `${RESOURCE_MANAGER_API_PATH}?project=${credentials?.project_id}`,
+          { globalOnly: true }
+        );
         const data = await requestAPI('checkResourceManager', {
           method: 'POST'
         });
@@ -394,13 +412,17 @@ const extension: JupyterFrontEndPlugin<void> = {
               )
             ) {
               Notification.error(notificationMessage, {
-                actions: [
-                  {
-                    label: 'Enable',
-                    callback: () => window.open(enableLink, '_blank'),
-                    displayType: 'link'
-                  }
-                ],
+                ...(enableLink
+                  ? {
+                      actions: [
+                        {
+                          label: 'Enable',
+                          callback: () => window.open(enableLink, '_blank'),
+                          displayType: 'link' as const
+                        }
+                      ]
+                    }
+                  : {}),
                 autoClose: false
               });
             } else {

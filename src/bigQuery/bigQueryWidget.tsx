@@ -48,7 +48,8 @@ import { BigQueryTableWrapper } from './bigQueryTableInfoWrapper';
 import { DataprocWidget } from '../controls/DataprocWidget';
 import { checkConfig, handleDebounce } from '../utils/utils';
 import LoginErrorComponent from '../utils/loginErrorComponent';
-import { BIGQUERY_API_URL } from '../utils/const';
+import { BIGQUERY_API_PATH } from '../utils/const';
+import { getConsoleUrl } from '../utils/consoleUrl';
 
 const iconDatasets = new LabIcon({
   name: 'launcher:datasets-icon',
@@ -150,6 +151,10 @@ const BigQueryComponent = ({
   const [configError, setConfigError] = useState(false);
   const [loginError, setLoginError] = useState(false);
   const [projectName, setProjectName] = useState<string>('');
+  const bigQueryApiUrl = getConsoleUrl(
+    `${BIGQUERY_API_PATH}?project=${projectName}`,
+    { globalOnly: true }
+  );
 
   const [nextPageTokens, setNextPageTokens] = useState<Map<string, string | null>>(new Map());
   const [allDatasets, setAllDatasets] = useState<Map<string, any[]>>(new Map());
@@ -1072,14 +1077,18 @@ const BigQueryComponent = ({
               <p>
                 Bigquery API is not enabled for this project.
                 Please{' '}
-                <a
-                  href={`${BIGQUERY_API_URL}?project=${projectName}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link-class"
-                >
-                  enable
-                </a>
+                {bigQueryApiUrl ? (
+                  <a
+                    href={bigQueryApiUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="link-class"
+                  >
+                    enable
+                  </a>
+                ) : (
+                  'enable'
+                )}
                 <span> it. </span>
               </p>
             </div>

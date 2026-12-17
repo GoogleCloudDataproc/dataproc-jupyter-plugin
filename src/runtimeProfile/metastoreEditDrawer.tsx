@@ -50,8 +50,9 @@ import { metastoreServiceListAPI } from '../utils/metastoreService';
 import ApiEnableDialog from '../utils/apiErrorPopup';
 import {
   METASTORE_API_NOT_ENABLED_MESSAGE,
-  METASTORE_API_URL
+  METASTORE_API_PATH
 } from '../utils/const';
+import { getConsoleUrl } from '../utils/consoleUrl';
 import { authApi } from '../utils/utils';
 
 export const DATAPROC_METASTORE = 'Dataproc Metastore';
@@ -589,9 +590,12 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
           setDpmsServicesList([]);
           if (isMetastoreApiDisabledError(error)) {
             setEnableLink(
-              `${METASTORE_API_URL}?project=${encodeURIComponent(
-                state.projectId.trim()
-              )}`
+              getConsoleUrl(
+                `${METASTORE_API_PATH}?project=${encodeURIComponent(
+                  state.projectId.trim()
+                )}`,
+                { globalOnly: true }
+              ) ?? ''
             );
             setApiDialogOpen(true);
             return;

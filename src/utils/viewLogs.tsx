@@ -22,11 +22,12 @@ import {
   API_HEADER_BEARER,
   API_HEADER_CONTENT_TYPE,
   SPARK_HISTORY_SERVER,
-  VIEW_LOGS_BATCH_URL,
-  VIEW_LOGS_CLUSTER_URL,
-  VIEW_LOGS_SESSION_URL,
+  VIEW_LOGS_BATCH_PATH,
+  VIEW_LOGS_CLUSTER_PATH,
+  VIEW_LOGS_SESSION_PATH,
   gcpServiceUrls
 } from './const';
+import { getConsoleUrl } from './consoleUrl';
 import { authApi, loggedFetch } from './utils';
 import { DataprocLoggingService, LOG_LEVEL } from '../utils/loggingService';
 
@@ -135,107 +136,122 @@ function ViewLogs({
     }
   };
 
+  const clusterLogsUrl = clusterInfo
+    ? getConsoleUrl(
+        `${VIEW_LOGS_CLUSTER_PATH}"${clusterInfo.clusterName}" resource.labels.cluster_uuid="${clusterInfo.clusterUuid}"?project=${projectName}`
+      )
+    : null;
+  const canOpenConsole = getConsoleUrl('') !== null;
+
   return (
     <>
-      <div
-        role="button"
-        className={
-          (batchInfoResponse?.runtimeInfo?.endpoints &&
-            batchInfoResponse?.runtimeInfo?.endpoints[SPARK_HISTORY_SERVER]) ||
-          (sessionInfo?.runtimeInfo?.endpoints &&
-            sessionInfo?.runtimeInfo?.endpoints[SPARK_HISTORY_SERVER]) ||
-          clusterName ||
-          clusterInfo
-            ? 'action-cluster-section'
-            : 'action-disabled action-cluster-section'
-        }
-        onClick={() => {
-          if (clusterInfo) {
-            window.open(
-              `${VIEW_LOGS_CLUSTER_URL}"${clusterInfo.clusterName}" resource.labels.cluster_uuid="${clusterInfo.clusterUuid}"?project=${projectName}`,
-              '_blank'
-            );
-          } else if (
-            batchInfoResponse &&
-            batchInfoResponse?.runtimeInfo?.endpoints &&
-            batchInfoResponse?.runtimeInfo?.endpoints[SPARK_HISTORY_SERVER]
-          ) {
-            window.open(
-              batchInfoResponse.runtimeInfo.endpoints[SPARK_HISTORY_SERVER],
-              '_blank'
-            );
-          } else if (
-            sessionInfo &&
-            sessionInfo?.runtimeInfo?.endpoints &&
-            sessionInfo?.runtimeInfo?.endpoints[SPARK_HISTORY_SERVER]
-          ) {
-            window.open(
-              sessionInfo.runtimeInfo.endpoints[SPARK_HISTORY_SERVER],
-              '_blank'
-            );
-          } else if (clusterName) {
-            handleJobDetailsViewLogs(clusterName);
+      {(!clusterInfo || clusterLogsUrl) && (
+        <div
+          role="button"
+          className={
+            (batchInfoResponse?.runtimeInfo?.endpoints &&
+              batchInfoResponse?.runtimeInfo?.endpoints[SPARK_HISTORY_SERVER]) ||
+            (sessionInfo?.runtimeInfo?.endpoints &&
+              sessionInfo?.runtimeInfo?.endpoints[SPARK_HISTORY_SERVER]) ||
+            clusterName ||
+            clusterInfo
+              ? 'action-cluster-section'
+              : 'action-disabled action-cluster-section'
           }
-        }}
-      >
-        <div className="action-cluster-icon">
-          <iconViewLogs.react tag="div" className="logo-alignment-style" />
-        </div>
-        {clusterInfo ? (
-          <div className="action-cluster-text">VIEW CLOUD LOGS</div>
-        ) : (
-          <div className="action-cluster-text">VIEW SPARK LOGS</div>
-        )}
-      </div>
-      <div
-        role="button"
-        className="action-cluster-section"
-        onClick={() => {
-          /*
-            Extracting project, location, session_id from sessionInfo.name
-            Example: "projects/{project}/locations/{location}/sessionTemplates/{session_id}"
-            */
-          if (sessionInfo) {
-            const sessionValueUri = sessionInfo.name.split('/');
-
-            window.open(
-              `${VIEW_LOGS_SESSION_URL} resource.labels.project_id="${sessionValueUri[1]}" resource.labels.location="${sessionValueUri[3]}" resource.labels.session_id="${sessionValueUri[5]}";cursorTimestamp=${sessionInfo.createTime};?project=${sessionValueUri[1]}`,
-              '_blank'
-            );
-          } else {
-            /*
-            Extracting project, location, batch_id from batchInfoResponse.name
-            Example: "projects/{project}/locations/{location}/batches/{batch_id}"
-            */
-            const batchValueUri: string[] | undefined =
-              batchInfoResponse?.name?.split('/');
-
-            if (
-              batchValueUri &&
-              batchValueUri.length >= 6 &&
-              batchInfoResponse?.createTime
+          onClick={() => {
+            if (clusterInfo) {
+              if (clusterLogsUrl) {
+                window.open(clusterLogsUrl, '_blank');
+              }
+            } else if (
+              batchInfoResponse &&
+              batchInfoResponse?.runtimeInfo?.endpoints &&
+              batchInfoResponse?.runtimeInfo?.endpoints[SPARK_HISTORY_SERVER]
             ) {
-              const project_id = batchValueUri[1];
-              const location = batchValueUri[3];
-              const batch_id = batchValueUri[5];
-              const cursorTimestamp = batchInfoResponse.createTime;
-
-              const url = `${VIEW_LOGS_BATCH_URL} resource.labels.project_id="${project_id}" resource.labels.location="${location}" resource.labels.batch_id="${batch_id}";cursorTimestamp=${cursorTimestamp};?project=${project_id}`;
-
-              window.open(url, '_blank');
+              window.open(
+                batchInfoResponse.runtimeInfo.endpoints[SPARK_HISTORY_SERVER],
+                '_blank'
+              );
+            } else if (
+              sessionInfo &&
+              sessionInfo?.runtimeInfo?.endpoints &&
+              sessionInfo?.runtimeInfo?.endpoints[SPARK_HISTORY_SERVER]
+            ) {
+              window.open(
+                sessionInfo.runtimeInfo.endpoints[SPARK_HISTORY_SERVER],
+                '_blank'
+              );
+            } else if (clusterName) {
+              handleJobDetailsViewLogs(clusterName);
             }
-          }
-        }}
-      >
-        {!clusterInfo && !clusterName && (
-          <>
-            <div className="action-cluster-icon">
-              <iconViewLogs.react tag="div" className="logo-alignment-style" />
-            </div>
+          }}
+        >
+          <div className="action-cluster-icon">
+            <iconViewLogs.react tag="div" className="logo-alignment-style" />
+          </div>
+          {clusterInfo ? (
             <div className="action-cluster-text">VIEW CLOUD LOGS</div>
-          </>
-        )}
-      </div>
+          ) : (
+            <div className="action-cluster-text">VIEW SPARK LOGS</div>
+          )}
+        </div>
+      )}
+      {canOpenConsole && (
+        <div
+          role="button"
+          className="action-cluster-section"
+          onClick={() => {
+            /*
+              Extracting project, location, session_id from sessionInfo.name
+              Example: "projects/{project}/locations/{location}/sessionTemplates/{session_id}"
+              */
+            if (sessionInfo) {
+              const sessionValueUri = sessionInfo.name.split('/');
+              const url = getConsoleUrl(
+                `${VIEW_LOGS_SESSION_PATH} resource.labels.project_id="${sessionValueUri[1]}" resource.labels.location="${sessionValueUri[3]}" resource.labels.session_id="${sessionValueUri[5]}";cursorTimestamp=${sessionInfo.createTime};?project=${sessionValueUri[1]}`
+              );
+              if (url) {
+                window.open(url, '_blank');
+              }
+            } else {
+              /*
+              Extracting project, location, batch_id from batchInfoResponse.name
+              Example: "projects/{project}/locations/{location}/batches/{batch_id}"
+              */
+              const batchValueUri: string[] | undefined =
+                batchInfoResponse?.name?.split('/');
+
+              if (
+                batchValueUri &&
+                batchValueUri.length >= 6 &&
+                batchInfoResponse?.createTime
+              ) {
+                const project_id = batchValueUri[1];
+                const location = batchValueUri[3];
+                const batch_id = batchValueUri[5];
+                const cursorTimestamp = batchInfoResponse.createTime;
+
+                const url = getConsoleUrl(
+                  `${VIEW_LOGS_BATCH_PATH} resource.labels.project_id="${project_id}" resource.labels.location="${location}" resource.labels.batch_id="${batch_id}";cursorTimestamp=${cursorTimestamp};?project=${project_id}`
+                );
+
+                if (url) {
+                  window.open(url, '_blank');
+                }
+              }
+            }
+          }}
+        >
+          {!clusterInfo && !clusterName && (
+            <>
+              <div className="action-cluster-icon">
+                <iconViewLogs.react tag="div" className="logo-alignment-style" />
+              </div>
+              <div className="action-cluster-text">VIEW CLOUD LOGS</div>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }
