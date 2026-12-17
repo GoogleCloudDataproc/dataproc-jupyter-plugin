@@ -350,6 +350,11 @@ export interface IRuntimeProfileService {
     projectId?: string,
     region?: string
   ): Promise<SubnetworkOption[]>;
+  getSharedVpcHostProject?(
+    projectId?: string,
+    region?: string
+  ): Promise<string>;
+  getSharedVpcHostProject?(projectId?: string, region?: string): Promise<string>;
   getSharedVpcSubnetworks?(
     projectId?: string,
     region?: string

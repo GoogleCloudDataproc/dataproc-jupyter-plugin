@@ -2166,12 +2166,54 @@ export const NetworkSecurityEditDrawer: React.FC<
     config.subnetwork
   ]);
 
-  // Load Shared VPC host project and subnetworks when the drawer opens,
-  // regardless of the selected network source, so the host project name is
-  // visible in the 'Networks shared from host project' option title before
-  // the user selects it.
+  // Resolve only the Shared VPC host project when the drawer opens, regardless
+  // of the selected network source, so the host project name is visible in the
+  // 'Networks shared from host project' option title before the user selects
+  // it. This is a lightweight getXpnHost lookup that never surfaces errors; the
+  // heavier subnetwork list is still fetched only when the shared radio is
+  // selected (see the effect below).
   useEffect(() => {
-    if (!open) {
+    if (
+      !open ||
+      config.hostProjectId ||
+      sharedSubnetworkOptions ||
+      !service?.getSharedVpcHostProject
+    ) {
+      return;
+    }
+    let isMounted = true;
+
+    const fetchSharedVpcHostProject = async () => {
+      try {
+        const { targetProject, targetRegion } = await resolveProjectAndRegion();
+        const host = await service.getSharedVpcHostProject!(
+          targetProject,
+          targetRegion
+        );
+        if (isMounted && host) {
+          setHostProjectId(prev => prev || host);
+        }
+      } catch (error) {
+        console.error('Failed to resolve Shared VPC host project:', error);
+      }
+    };
+
+    fetchSharedVpcHostProject();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    open,
+    config.hostProjectId,
+    resolveProjectAndRegion,
+    service,
+    sharedSubnetworkOptions
+  ]);
+
+  // Load Shared VPC subnetworks when drawer opens and 'shared_from_host' is selected
+  useEffect(() => {
+    if (!open || networkSource !== 'shared_from_host') {
       setHasFetchedSharedSubnetworks(false);
       setIsLoadingSharedSubnetworks(false);
       return;
@@ -2227,7 +2269,13 @@ export const NetworkSecurityEditDrawer: React.FC<
     return () => {
       isMounted = false;
     };
-  }, [open, resolveProjectAndRegion, service, sharedSubnetworkOptions]);
+  }, [
+    open,
+    networkSource,
+    resolveProjectAndRegion,
+    service,
+    sharedSubnetworkOptions
+  ]);
 
   // Load KMS Key Rings only when 'customer_managed_key' radio option is selected
   useEffect(() => {
@@ -2965,7 +3013,9 @@ export const NetworkSecurityEditDrawer: React.FC<
               />
               <div className="edit-drawer-option-content">
                 <div className="edit-drawer-option-title">
-                  {`Networks shared from host project: "${hostProjectId}"`}
+                  {hostProjectId
+                    ? `Networks shared from host project: "${hostProjectId}"`
+                    : 'Networks shared from host project'}
                 </div>
                 <div className="edit-drawer-helper-text">
                   Choose a shared VPC network from project that is different

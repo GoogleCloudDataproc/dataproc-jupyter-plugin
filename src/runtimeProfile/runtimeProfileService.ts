@@ -676,6 +676,67 @@ export class RuntimeProfileService implements IRuntimeProfileService {
   }
 
   /**
+   * Resolves the Shared VPC host project for the target project via getXpnHost.
+   * Returns '' when there is no host project or the lookup fails. Never emits a
+   * user-facing notification, as this is used to populate a label on drawer
+   * open regardless of whether the user chooses a shared network.
+   */
+  async getSharedVpcHostProject(
+    projectId?: string,
+    region?: string
+  ): Promise<string> {
+    if (this.useMock) {
+      return '';
+    }
+    try {
+      const credentials = await authApi();
+      const { REGION_URL } = await gcpServiceUrls;
+      const targetProject = projectId || credentials?.project_id;
+      if (!targetProject || !credentials?.access_token) {
+        return '';
+      }
+
+      const hostResponse = await loggedFetch(
+        `${REGION_URL}/${targetProject}/getXpnHost`,
+        {
+          method: 'GET',
+          headers: {
+            'Content-Type': API_HEADER_CONTENT_TYPE,
+            Authorization: API_HEADER_BEARER + credentials.access_token
+          }
+        }
+      );
+      const hostText = await hostResponse.text();
+      if (!hostText || !hostText.trim()) {
+        return '';
+      }
+
+      const hostResult: {
+        name?: string;
+        error?: { message: string; code: number };
+      } = JSON.parse(hostText);
+      if (hostResult?.error?.code) {
+        safeLog(
+          'Shared VPC host project lookup failed: ' + hostResult.error.message,
+          LOG_LEVEL.ERROR
+        );
+        return '';
+      }
+      return hostResult?.name || '';
+    } catch (error) {
+      console.error(
+        '[RuntimeProfileService] getSharedVpcHostProject error:',
+        error
+      );
+      safeLog(
+        'Error resolving Shared VPC host project: ' + error,
+        LOG_LEVEL.ERROR
+      );
+      return '';
+    }
+  }
+
+  /**
    * Retrieves Shared VPC host project and usable subnetworks in the target region
    * (references RunTimeSerive.runtimeSharedProjectService & listSharedVPCService)
    */
