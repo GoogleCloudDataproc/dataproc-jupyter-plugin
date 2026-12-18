@@ -21,8 +21,8 @@ import LeftArrowIcon from '../../style/icons/left_arrow_icon.svg';
 import {
   ARCHIVE_FILES_MESSAGE,
   ARGUMENTS_MESSAGE,
-  ARTIFACT_REGISTERY,
-  CONTAINER_REGISTERY,
+  ARTIFACT_REGISTRY_PATH,
+  CONTAINER_REGISTRY_PATH,
   CUSTOM_CONTAINERS,
   CUSTOM_CONTAINER_MESSAGE,
   CUSTOM_CONTAINER_MESSAGE_PART,
@@ -35,13 +35,14 @@ import {
   METASTORE_MESSAGE,
   NETWORK_TAG_MESSAGE,
   QUERY_FILE_MESSAGE,
-  SECURITY_KEY,
+  SECURITY_KEY_PATH,
   SELF_MANAGED_CLUSTER,
   SERVICE_ACCOUNT,
   SHARED_VPC
 } from '../utils/const';
 import LabelProperties from '../jobs/labelProperties';
 import { authApi } from '../utils/utils';
+import { getConsoleUrl } from '../utils/consoleUrl';
 import ErrorPopup from '../utils/errorPopup';
 import errorIcon from '../../style/icons/error_icon.svg';
 import { Input } from '../controls/MuiWrappedInput';
@@ -299,6 +300,13 @@ function CreateBatch({
   const [userAccountSelected, setUserAccountSelected] = useState('');
   const [apiDialogOpen, setApiDialogOpen] = useState(false);
   const [enableLink, setEnableLink] = useState('');
+  const containerRegistryUrl = getConsoleUrl(CONTAINER_REGISTRY_PATH, {
+    globalOnly: true
+  });
+  const artifactRegistryUrl = getConsoleUrl(ARTIFACT_REGISTRY_PATH);
+  const securityKeyUrl = getConsoleUrl(
+    `${SECURITY_KEY_PATH}?project=${projectName}`
+  );
   const [lightningEngineEnabled, setLightningEngineEnabled] = useState(false);
   const [dataprocTierSelected, setDataprocTierSelected] = useState('standard'); 
   const runtimeOptions = [
@@ -1464,24 +1472,39 @@ function CreateBatch({
             <div className="create-container-image-message">
               {CUSTOM_CONTAINER_MESSAGE_PART}
             </div>
-            <div
-              className="learn-more-url"
-              onClick={() => {
-                window.open(`${CONTAINER_REGISTERY}`, '_blank');
-              }}
-            >
-              Container Registry
-            </div>
+            {containerRegistryUrl ? (
+              <div
+                className="learn-more-url"
+                onClick={() => {
+                  window.open(containerRegistryUrl, '_blank');
+                }}
+              >
+                Container Registry
+              </div>
+            ) : (
+              <>
+                &nbsp;
+                <div className="create-container-image-message">
+                  Container Registry
+                </div>
+              </>
+            )}
             &nbsp; <div className="create-container-image-message">or</div>
             &nbsp;
-            <div
-              className="learn-more-url"
-              onClick={() => {
-                window.open(`${ARTIFACT_REGISTERY}`, '_blank');
-              }}
-            >
-              Artifact Registry
-            </div>
+            {artifactRegistryUrl ? (
+              <div
+                className="learn-more-url"
+                onClick={() => {
+                  window.open(artifactRegistryUrl, '_blank');
+                }}
+              >
+                Artifact Registry
+              </div>
+            ) : (
+              <div className="create-container-image-message">
+                Artifact Registry
+              </div>
+            )}
             {' . '}
             <div
               className="learn-more-url"
@@ -1984,17 +2007,18 @@ function CreateBatch({
               </div>
               <div className="create-batch-sub-message">
                 Manage via{' '}
-                <div
-                  className="submit-job-learn-more"
-                  onClick={() => {
-                    window.open(
-                      `${SECURITY_KEY}?project=${projectName}`,
-                      '_blank'
-                    );
-                  }}
-                >
-                  Google Cloud Key Management Service
-                </div>
+                {securityKeyUrl ? (
+                  <div
+                    className="submit-job-learn-more"
+                    onClick={() => {
+                      window.open(securityKeyUrl, '_blank');
+                    }}
+                  >
+                    Google Cloud Key Management Service
+                  </div>
+                ) : (
+                  'Google Cloud Key Management Service'
+                )}
               </div>
               {selectedEncryptionRadio === 'customerManaged' && (
                 <>
