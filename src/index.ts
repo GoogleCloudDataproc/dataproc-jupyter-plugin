@@ -665,13 +665,13 @@ const extension: JupyterFrontEndPlugin<void> = {
 
     const createRuntimeProfileComponentCommand =
       'create-runtime-profile-component';
-    // Open edit tabs by profile resource name: editing a profile again shows
-    // its open tab instead of a second copy of the form.
-    const editRuntimeProfileWidgets = new Map<
-      string,
-      MainAreaWidget<CreateRuntimeProfile>
-    >();
     if (!runtimeTemplateUiEnabled) {
+      // Open edit tabs by profile resource name: editing a profile again shows
+      // its open tab instead of a second copy of the form.
+      const editRuntimeProfileWidgets = new Map<
+        string,
+        MainAreaWidget<CreateRuntimeProfile>
+      >();
       commands.addCommand(createRuntimeProfileComponentCommand, {
         caption: 'Create Runtime Profile',
         label: 'Create Runtime Profile',
