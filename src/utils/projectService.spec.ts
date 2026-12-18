@@ -94,6 +94,74 @@ describe('projectListAPI', () => {
     ).toBeNull();
   });
 
+  it('strips wildcard characters and omits filter when only wildcards or whitespace remain', async () => {
+    mockFetch
+      .mockResolvedValueOnce(jsonResponse({ projects: [] }))
+      .mockResolvedValueOnce(jsonResponse({ projects: [] }))
+      .mockResolvedValueOnce(jsonResponse({}))
+      .mockResolvedValueOnce(jsonResponse({}));
+
+    await projectListAPI('*foo');
+    await projectListAPI('foo*');
+    await projectListAPI('*');
+    await projectListAPI('  **  ');
+
+    expect(new URL(mockFetch.mock.calls[0][0]).searchParams.get('filter')).toBe(
+      'id:foo*'
+    );
+    expect(new URL(mockFetch.mock.calls[1][0]).searchParams.get('filter')).toBe(
+      'id:foo*'
+    );
+    expect(
+      new URL(mockFetch.mock.calls[2][0]).searchParams.get('filter')
+    ).toBeNull();
+    expect(
+      new URL(mockFetch.mock.calls[3][0]).searchParams.get('filter')
+    ).toBeNull();
+  });
+
+  it('reports the API error message on JSON failures and HTTP status on non-JSON failures', async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { message: 'Permission denied' } }, false, 403)
+      )
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        statusText: 'Bad Gateway',
+        json: async () => {
+          throw new SyntaxError('Unexpected token <');
+        }
+      });
+
+    await expect(projectListAPI('al')).resolves.toEqual([]);
+    expect(Notification.emit).toHaveBeenNthCalledWith(
+      1,
+      'Permission denied',
+      'error',
+      { autoClose: 5000 }
+    );
+
+    await expect(projectListAPI('al')).resolves.toEqual([]);
+    expect(Notification.emit).toHaveBeenNthCalledWith(
+      2,
+      'Failed to list projects (502: Bad Gateway)',
+      'error',
+      { autoClose: 5000 }
+    );
+  });
+
+  it('shows an error and returns no project IDs when the request throws', async () => {
+    mockFetch.mockRejectedValueOnce(new Error('offline'));
+
+    await expect(projectListAPI('al')).resolves.toEqual([]);
+    expect(Notification.emit).toHaveBeenCalledWith(
+      expect.stringContaining('offline'),
+      'error',
+      { autoClose: 5000 }
+    );
+  });
+
   it('returns no project IDs when signed out', async () => {
     mockAuth.mockResolvedValueOnce(undefined);
 
@@ -171,6 +239,40 @@ describe('listProjectsWithDetailsAPI', () => {
     await expect(listProjectsWithDetailsAPI()).resolves.toEqual([]);
     expect(Notification.emit).toHaveBeenCalledWith(
       'Permission denied',
+      'error',
+      { autoClose: 5000 }
+    );
+  });
+
+  it('strips wildcard characters and omits filter when only wildcards remain', async () => {
+    mockFetch
+      .mockResolvedValueOnce(jsonResponse({ projects: [] }))
+      .mockResolvedValueOnce(jsonResponse({}));
+
+    await listProjectsWithDetailsAPI('*foo');
+    await listProjectsWithDetailsAPI('*');
+
+    expect(new URL(mockFetch.mock.calls[0][0]).searchParams.get('filter')).toBe(
+      'name:foo* OR id:foo*'
+    );
+    expect(
+      new URL(mockFetch.mock.calls[1][0]).searchParams.get('filter')
+    ).toBeNull();
+  });
+
+  it('reports the HTTP status when a failed response is not JSON', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      }
+    });
+
+    await expect(listProjectsWithDetailsAPI()).resolves.toEqual([]);
+    expect(Notification.emit).toHaveBeenCalledWith(
+      'Failed to list projects (503: Service Unavailable)',
       'error',
       { autoClose: 5000 }
     );
