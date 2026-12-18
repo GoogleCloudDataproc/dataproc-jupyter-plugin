@@ -7,12 +7,12 @@
 * fix(runtime-profile): add Service account placeholder and network/subnetwork loading states by @cdixit26 in #574
 * Default execution identity to user account and fix session details display by @srinivasan-acn in #571
 * fix(runtime-profile): display Default labels for unset session lifecycle times by @cdixit26 in #570
-* Runtime Profile: Addded 4.0 LTS (Spark 4.2, Java 25, Scala 2.13) runtime version option by @aditee-accenture in #566
+* Runtime Profile: Added 4.0 LTS (Spark 4.2, Java 25, Scala 2.13) runtime version option by @aditee-accenture in #566
 * Runtime Profile(UI fix):Show Hive catalog name and CMEK key name in runtime profile creation summary by @aditee-accenture in #565
 * fix(runtime-profile): API Not Enabled popup, Metastore API errors and sign-in fixes by @aditee-accenture in #535
 * prevent Create button blink on load and improve Region validation UX by @srinivasan-acn in #543
 * Sync display name with runtime profile name by @srinivasan-acn in #520
-* Runtime- profile fix: rename create label and make form action bar sticky by @aditee-accenture in #513
+* Runtime-profile fix: rename create label and make form action bar sticky by @aditee-accenture in #513
 * fix(runtime-profile): SSD size limits for large shapes and fixed L4 executor disk by @aditee-accenture in #510
 * fix(runtime-profile): show saved disks in the edit-mode executor and driver drawer by @aditee-accenture in #511
 * Subnetwork availability check and banner notification & IP range under subnetwork, and listing filter cleanup by @srinivasan-acn in #512
@@ -22,11 +22,11 @@
 * fix(runtime-profile): Metastore drawer QA fixes, BigLake catalog listing and project search by @aditee-accenture in #501
 * Runtime-Profile: Edit flow (Part 3) - Metastore and End to end functionality by @aditee-accenture in #497
 * fix(runtime-profile): update autoscaling display, network & security KMS UI, and dark theme drawer styling by @cdixit26 in #500
-* fix(runtime-profile):create runtime profile UI fix by @aditee-accenture in #499
+* fix(runtime-profile): create runtime profile UI fix by @aditee-accenture in #499
 * Runtime Profile: Edit flow (Part 1) – open existing profile in the create form by @aditee-accenture in #490
 * fix(runtime-profile): update runtime configuration drawer labels, version options, and dark theme styling by @cdixit26 in #494
 * feat(runtime-profile): add network and security configuration edit drawer by @cdixit26 in #486
-* enabled Autoscaling, Session lifecycle, and Other customizations Section's edit drawers in details view by @srinivasan-acn in #493
+* Enabled Autoscaling, Session lifecycle, and Other customizations Section's edit drawers in details view by @srinivasan-acn in #493
 * Runtime Profile : Edit metastore configuration 2 by @aditee-accenture in #485
 * Fix - Runtime Profile list columns, details view defaults, and EditDrawer scroll isolation by @srinivasan-acn in #491
 * feat(runtime-profile): add autoscaling, session lifecycle, and other customizations edit drawers by @cdixit26 in #483
