@@ -2961,6 +2961,152 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     expect(getSaveBtn()?.disabled).toBe(false);
   });
 
+  it('shows the Shared VPC host project in the option title on drawer open before the shared radio is selected', async () => {
+    const hostProjectSpy = jest
+      .spyOn(mockService, 'getSharedVpcHostProject')
+      .mockResolvedValue('my-host-project');
+    const sharedVpcSpy = jest
+      .spyOn(mockService, 'getSharedVpcSubnetworks')
+      .mockResolvedValue({
+        hostProjectId: 'my-host-project',
+        subnetworks: [{ name: 'shared-sub' }]
+      });
+
+    await act(async () => {
+      root.render(<CreateRuntimeProfileComponent service={mockService} />);
+    });
+    await expandAdditionalConfig();
+
+    const editButtons = container.querySelectorAll(
+      '.section-detail-edit-button'
+    );
+    await act(async () => {
+      (editButtons[4] as HTMLButtonElement).click();
+    });
+
+    // 'project' radio is selected by default, yet the host project is resolved
+    // via the lightweight lookup without fetching the shared subnetwork list.
+    const projectRadio = document.body.querySelector(
+      '#edit-network-source-project'
+    ) as HTMLInputElement;
+    expect(projectRadio?.checked).toBe(true);
+    expect(hostProjectSpy).toHaveBeenCalledTimes(1);
+    expect(sharedVpcSpy).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(
+      'Networks shared from host project: "my-host-project"'
+    );
+
+    // Selecting the shared radio fetches the subnetwork list lazily.
+    const sharedRadio = document.body.querySelector(
+      '#edit-network-source-shared'
+    ) as HTMLInputElement;
+    await act(async () => {
+      sharedRadio.click();
+    });
+    expect(sharedVpcSpy).toHaveBeenCalledTimes(1);
+    expect(
+      (document.body.querySelector('#edit-shared-subnetwork') as HTMLElement)
+        ?.textContent
+    ).toBe('shared-sub');
+  });
+
+  it('keeps the resolved host project in the title when the shared subnetwork fetch cannot resolve a host', async () => {
+    jest
+      .spyOn(mockService, 'getSharedVpcHostProject')
+      .mockResolvedValue('my-host-project');
+    jest
+      .spyOn(mockService, 'getSharedVpcSubnetworks')
+      .mockResolvedValue({ hostProjectId: '', subnetworks: [] });
+
+    await act(async () => {
+      root.render(<CreateRuntimeProfileComponent service={mockService} />);
+    });
+    await expandAdditionalConfig();
+
+    const editButtons = container.querySelectorAll(
+      '.section-detail-edit-button'
+    );
+    await act(async () => {
+      (editButtons[4] as HTMLButtonElement).click();
+    });
+    expect(document.body.textContent).toContain(
+      'Networks shared from host project: "my-host-project"'
+    );
+
+    const sharedRadio = document.body.querySelector(
+      '#edit-network-source-shared'
+    ) as HTMLInputElement;
+    await act(async () => {
+      sharedRadio.click();
+    });
+
+    // The failed lookup ('' host) must not clear the already-resolved name.
+    expect(document.body.textContent).toContain(
+      'Networks shared from host project: "my-host-project"'
+    );
+  });
+
+  it.each([
+    ['returns no host project', () => Promise.resolve('')],
+    ['fails', () => Promise.reject(new Error('xpn lookup failed'))]
+  ])(
+    'does not notify and saves normally when the host project lookup %s while "project" is selected',
+    async (_label, impl) => {
+      jest
+        .spyOn(mockService, 'getSharedVpcHostProject')
+        .mockImplementation(impl);
+      const sharedVpcSpy = jest.spyOn(mockService, 'getSharedVpcSubnetworks');
+      const consoleErrorSpy = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+
+      try {
+        await act(async () => {
+          root.render(<CreateRuntimeProfileComponent service={mockService} />);
+        });
+        await expandAdditionalConfig();
+
+        const editButtons = container.querySelectorAll(
+          '.section-detail-edit-button'
+        );
+        await act(async () => {
+          (editButtons[4] as HTMLButtonElement).click();
+        });
+
+        const projectRadio = document.body.querySelector(
+          '#edit-network-source-project'
+        ) as HTMLInputElement;
+        expect(projectRadio?.checked).toBe(true);
+        expect(sharedVpcSpy).not.toHaveBeenCalled();
+        expect(Notification.emit).not.toHaveBeenCalled();
+
+        // Title has no empty-quoted suffix when there is no host project.
+        const sharedTitle = Array.from(
+          document.body.querySelectorAll('.edit-drawer-option-title')
+        ).find(el =>
+          el.textContent?.startsWith('Networks shared from host project')
+        );
+        expect(sharedTitle?.textContent).toBe(
+          'Networks shared from host project'
+        );
+
+        // Drawer still saves normally.
+        const saveBtn = Array.from(
+          document.body.querySelectorAll('.edit-drawer-footer button')
+        ).find(b => b.textContent?.trim() === 'Save') as HTMLButtonElement;
+        expect(saveBtn?.disabled).toBe(false);
+        await act(async () => {
+          saveBtn.click();
+        });
+        // The project network selection is kept and no error was surfaced.
+        expect(getFieldValue('Network in this project')).toBe('default');
+        expect(Notification.emit).not.toHaveBeenCalled();
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    }
+  );
+
   it('validates Autoscaling, SessionLifecycle, and OtherCustomization edit drawers', async () => {
     expect(AutoscalingEditDrawer).toBeDefined();
     expect(SessionLifecycleEditDrawer).toBeDefined();

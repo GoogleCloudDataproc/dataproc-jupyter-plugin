@@ -2374,6 +2374,48 @@ export const NetworkSecurityEditDrawer: React.FC<
     config.subnetwork
   ]);
 
+  // Resolve only the Shared VPC host project when the drawer opens, regardless
+  // of the selected network source, so the host project name is visible in the
+  // 'Networks shared from host project' option title before the user selects
+  // it. This is a lightweight getXpnHost lookup that never surfaces errors; the
+  // heavier subnetwork list is still fetched only when the shared radio is
+  // selected (see the effect below).
+  useEffect(() => {
+    if (
+      !open ||
+      config.hostProjectId ||
+      sharedSubnetworkOptions ||
+      !service?.getSharedVpcHostProject
+    ) {
+      return;
+    }
+    let isMounted = true;
+
+    const fetchSharedVpcHostProject = async () => {
+      try {
+        const { targetProject } = await resolveProjectAndRegion();
+        const host = await service.getSharedVpcHostProject!(targetProject);
+        if (isMounted && host) {
+          setHostProjectId(prev => prev || host);
+        }
+      } catch (error) {
+        console.error('Failed to resolve Shared VPC host project:', error);
+      }
+    };
+
+    fetchSharedVpcHostProject();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    open,
+    config.hostProjectId,
+    resolveProjectAndRegion,
+    service,
+    sharedSubnetworkOptions
+  ]);
+
   // Load Shared VPC subnetworks when drawer opens and 'shared_from_host' is selected
   useEffect(() => {
     if (!open || networkSource !== 'shared_from_host') {
@@ -2406,7 +2448,9 @@ export const NetworkSecurityEditDrawer: React.FC<
             .map(normalizeSubnetworkOption)
             .filter(opt => Boolean(opt.name));
           setFetchedSharedSubnetworks(subs);
-          if (sharedResult.hostProjectId !== undefined) {
+          // Keep an already-resolved host name if this lookup failed to
+          // resolve one (it returns '' on error).
+          if (sharedResult.hostProjectId) {
             setHostProjectId(sharedResult.hostProjectId);
           }
           if (subs.length > 0) {
@@ -3194,7 +3238,9 @@ export const NetworkSecurityEditDrawer: React.FC<
               />
               <div className="edit-drawer-option-content">
                 <div className="edit-drawer-option-title">
-                  {`Networks shared from host project: "${hostProjectId}"`}
+                  {hostProjectId
+                    ? `Networks shared from host project: "${hostProjectId}"`
+                    : 'Networks shared from host project'}
                 </div>
                 <div className="edit-drawer-helper-text">
                   Choose a shared VPC network from project that is different

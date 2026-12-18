@@ -676,6 +676,83 @@ export class RuntimeProfileService implements IRuntimeProfileService {
   }
 
   /**
+   * Calls compute getXpnHost for the target project. Returns the host project
+   * name, or an empty name with the API error message when the lookup fails.
+   * Shared by getSharedVpcHostProject (silent) and getSharedVpcSubnetworks
+   * (which surfaces the error to the user).
+   */
+  private async fetchXpnHost(
+    targetProject: string,
+    accessToken: string
+  ): Promise<{ name: string; errorMessage?: string }> {
+    const { REGION_URL } = await gcpServiceUrls;
+    const hostResponse = await loggedFetch(
+      `${REGION_URL}/${targetProject}/getXpnHost`,
+      {
+        method: 'GET',
+        headers: {
+          'Content-Type': API_HEADER_CONTENT_TYPE,
+          Authorization: API_HEADER_BEARER + accessToken
+        }
+      }
+    );
+    const hostText = await hostResponse.text();
+    if (!hostText || !hostText.trim()) {
+      // Empty body means the project has no Shared VPC host.
+      return { name: '' };
+    }
+    const hostResult: {
+      name?: string;
+      error?: { message: string; code: number };
+    } = JSON.parse(hostText);
+    if (hostResult?.error?.code) {
+      return { name: '', errorMessage: hostResult.error.message };
+    }
+    return { name: hostResult?.name || '' };
+  }
+
+  /**
+   * Resolves the Shared VPC host project for the target project via getXpnHost.
+   * Returns '' when there is no host project or the lookup fails. Never emits a
+   * user-facing notification, as this is used to populate a label on drawer
+   * open regardless of whether the user chooses a shared network.
+   */
+  async getSharedVpcHostProject(projectId?: string): Promise<string> {
+    if (this.useMock) {
+      return '';
+    }
+    try {
+      const credentials = await authApi();
+      const targetProject = projectId || credentials?.project_id;
+      if (!targetProject || !credentials?.access_token) {
+        return '';
+      }
+
+      const { name, errorMessage } = await this.fetchXpnHost(
+        targetProject,
+        credentials.access_token
+      );
+      if (errorMessage) {
+        safeLog(
+          'Shared VPC host project lookup failed: ' + errorMessage,
+          LOG_LEVEL.ERROR
+        );
+      }
+      return name;
+    } catch (error) {
+      console.error(
+        '[RuntimeProfileService] getSharedVpcHostProject error:',
+        error
+      );
+      safeLog(
+        'Error resolving Shared VPC host project: ' + error,
+        LOG_LEVEL.ERROR
+      );
+      return '';
+    }
+  }
+
+  /**
    * Retrieves Shared VPC host project and usable subnetworks in the target region
    * (references RunTimeSerive.runtimeSharedProjectService & listSharedVPCService)
    */
@@ -695,38 +772,22 @@ export class RuntimeProfileService implements IRuntimeProfileService {
         return { hostProjectId: '', subnetworks: [] };
       }
 
-      const hostResponse = await loggedFetch(
-        `${REGION_URL}/${targetProject}/getXpnHost`,
-        {
-          method: 'GET',
-          headers: {
-            'Content-Type': API_HEADER_CONTENT_TYPE,
-            Authorization: API_HEADER_BEARER + credentials.access_token
-          }
-        }
+      const hostResponse = await this.fetchXpnHost(
+        targetProject,
+        credentials.access_token
       );
-      const hostText = await hostResponse.text();
-      if (!hostText || !hostText.trim()) {
-        console.log(
-          '[RuntimeProfileService] getSharedVpcSubnetworks getXpnHost returned empty body (no Shared VPC host project).'
-        );
-        return { hostProjectId: '', subnetworks: [] };
-      }
-
-      const hostResult: {
-        name?: string;
-        error?: { message: string; code: number };
-      } = JSON.parse(hostText);
-
-      if (hostResult?.error?.code) {
-        Notification.emit(hostResult.error.message, 'error', {
+      if (hostResponse.errorMessage) {
+        Notification.emit(hostResponse.errorMessage, 'error', {
           autoClose: 5000
         });
         return { hostProjectId: '', subnetworks: [] };
       }
 
-      const hostProjectName = hostResult?.name;
+      const hostProjectName = hostResponse.name;
       if (!hostProjectName) {
+        console.log(
+          '[RuntimeProfileService] getSharedVpcSubnetworks: no Shared VPC host project.'
+        );
         return { hostProjectId: '', subnetworks: [] };
       }
 

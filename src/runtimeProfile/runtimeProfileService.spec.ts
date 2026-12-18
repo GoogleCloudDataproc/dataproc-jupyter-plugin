@@ -1021,6 +1021,104 @@ describe('RuntimeProfileService', () => {
     });
   });
 
+  describe('getSharedVpcHostProject', () => {
+    const mockCredentials = () => {
+      (authApi as jest.Mock).mockResolvedValue({
+        access_token: 'live-token',
+        project_id: 'service-project',
+        region_id: 'us-central1'
+      });
+    };
+
+    it('returns empty string in mock mode', async () => {
+      const service = new RuntimeProfileService(true);
+      await expect(service.getSharedVpcHostProject()).resolves.toBe('');
+      expect(loggedFetch).not.toHaveBeenCalled();
+    });
+
+    it('returns the host project name from getXpnHost', async () => {
+      const service = new RuntimeProfileService(false);
+      mockCredentials();
+      (loggedFetch as jest.Mock).mockResolvedValueOnce({
+        text: jest
+          .fn()
+          .mockResolvedValue(JSON.stringify({ name: 'google.com:host-vpc' }))
+      });
+
+      const result = await service.getSharedVpcHostProject('service-project');
+
+      expect(result).toBe('google.com:host-vpc');
+      expect(loggedFetch).toHaveBeenCalledTimes(1);
+      expect((loggedFetch as jest.Mock).mock.calls[0][0]).toContain(
+        '/service-project/getXpnHost'
+      );
+    });
+
+    it.each([
+      ['empty body (no host project)', ''],
+      [
+        'API error payload',
+        JSON.stringify({ error: { code: 403, message: 'Permission denied' } })
+      ],
+      ['payload without name', JSON.stringify({})]
+    ])(
+      'returns empty string without notifying when getXpnHost returns %s',
+      async (_label, body) => {
+        const notifySpy = jest
+          .spyOn(Notification, 'emit')
+          .mockImplementation(() => 'id');
+        try {
+          const service = new RuntimeProfileService(false);
+          mockCredentials();
+          (loggedFetch as jest.Mock).mockResolvedValueOnce({
+            text: jest.fn().mockResolvedValue(body)
+          });
+
+          const result = await service.getSharedVpcHostProject(
+            'service-project'
+          );
+
+          expect(result).toBe('');
+          expect(notifySpy).not.toHaveBeenCalled();
+        } finally {
+          notifySpy.mockRestore();
+        }
+      }
+    );
+
+    it('returns empty string without notifying when the request throws', async () => {
+      const notifySpy = jest
+        .spyOn(Notification, 'emit')
+        .mockImplementation(() => 'id');
+      const consoleErrorSpy = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      try {
+        const service = new RuntimeProfileService(false);
+        mockCredentials();
+        (loggedFetch as jest.Mock).mockRejectedValueOnce(
+          new Error('network down')
+        );
+
+        const result = await service.getSharedVpcHostProject('service-project');
+
+        expect(result).toBe('');
+        expect(notifySpy).not.toHaveBeenCalled();
+      } finally {
+        notifySpy.mockRestore();
+        consoleErrorSpy.mockRestore();
+      }
+    });
+
+    it('returns empty string when credentials are missing', async () => {
+      const service = new RuntimeProfileService(false);
+      (authApi as jest.Mock).mockResolvedValue({ project_id: 'p' });
+
+      await expect(service.getSharedVpcHostProject('p')).resolves.toBe('');
+      expect(loggedFetch).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getSharedVpcSubnetworks', () => {
     it('returns usable shared VPC subnetworks with ipCidrRange or ipv6CidrRange filtered by target region', async () => {
       const service = new RuntimeProfileService(false);
