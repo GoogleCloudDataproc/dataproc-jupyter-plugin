@@ -1,5 +1,48 @@
 # Changelog
 <!-- <START NEW CHANGELOG ENTRY> -->
+## 0.2.0
+* Added flag to toggle Runtime Profile and legacy Runtime Template components by @srinivasan-acn in #508
+* fix(runtime-profile): show Shared VPC host project in Network & security drawer on open by @aditee-accenture in #576
+* KMS section dropdown loaders, empty states, and validation messages by @srinivasan-acn in #575
+* fix(runtime-profile): add Service account placeholder and network/subnetwork loading states by @cdixit26 in #574
+* Default execution identity to user account and fix session details display by @srinivasan-acn in #571
+* fix(runtime-profile): display Default labels for unset session lifecycle times by @cdixit26 in #570
+* Runtime Profile: Added 4.0 LTS (Spark 4.2, Java 25, Scala 2.13) runtime version option by @aditee-accenture in #566
+* Runtime Profile(UI fix):Show Hive catalog name and CMEK key name in runtime profile creation summary by @aditee-accenture in #565
+* fix(runtime-profile): API Not Enabled popup, Metastore API errors and sign-in fixes by @aditee-accenture in #535
+* prevent Create button blink on load and improve Region validation UX by @srinivasan-acn in #543
+* Sync display name with runtime profile name by @srinivasan-acn in #520
+* Runtime-profile fix: rename create label and make form action bar sticky by @aditee-accenture in #513
+* fix(runtime-profile): SSD size limits for large shapes and fixed L4 executor disk by @aditee-accenture in #510
+* fix(runtime-profile): show saved disks in the edit-mode executor and driver drawer by @aditee-accenture in #511
+* Subnetwork availability check and banner notification & IP range under subnetwork, and listing filter cleanup by @srinivasan-acn in #512
+* Update listing table UI with Display name column and fix create flow & encryption labels by @srinivasan-acn in #507
+* Fix - Runtime profile form defaults, drawer styling, and details view by @srinivasan-acn in #506
+* Enabled Metastore Configuration and Network & security edit drawers in Runtime Profile details view by @srinivasan-acn in #498
+* fix(runtime-profile): Metastore drawer QA fixes, BigLake catalog listing and project search by @aditee-accenture in #501
+* Runtime-Profile: Edit flow (Part 3) - Metastore and End to end functionality by @aditee-accenture in #497
+* fix(runtime-profile): update autoscaling display, network & security KMS UI, and dark theme drawer styling by @cdixit26 in #500
+* fix(runtime-profile): create runtime profile UI fix by @aditee-accenture in #499
+* Runtime Profile: Edit flow (Part 1) – open existing profile in the create form by @aditee-accenture in #490
+* fix(runtime-profile): update runtime configuration drawer labels, version options, and dark theme styling by @cdixit26 in #494
+* feat(runtime-profile): add network and security configuration edit drawer by @cdixit26 in #486
+* Enabled Autoscaling, Session lifecycle, and Other customizations Section's edit drawers in details view by @srinivasan-acn in #493
+* Runtime Profile : Edit metastore configuration 2 by @aditee-accenture in #485
+* Fix - Runtime Profile list columns, details view defaults, and EditDrawer scroll isolation by @srinivasan-acn in #491
+* feat(runtime-profile): add autoscaling, session lifecycle, and other customizations edit drawers by @cdixit26 in #483
+* Enabled edit drawers to Runtime Profile Details (Runtime configuration & Executor and driver configuration) by @srinivasan-acn in #489
+* Added Runtime Profile pricing estimate Section and Aligned Summary Section UI by @srinivasan-acn in #488
+* Runtime Profile: Edit metastore configuration 1 by @aditee-accenture in #484
+* Added Runtime Profile Summary section to Create Runtime Profile view by @srinivasan-acn in #482
+* Configuration section for Runtime profile details by @srinivasan-acn in #481
+* Runtime Profile : edit drawer for executor and driver configuration by @aditee-accenture in #480
+* Add runtime profile details view with basic information by @srinivasan-acn in #478
+* Runtime profile: edit runtime configuration by @cdixit26 in #479
+* feat(runtime-profile): integrate create runtime profile API by @aditee-accenture in #477
+* feat(runtime-profile): add RuntimeTemplate mapper function by @aditee-accenture in #467
+<!-- <END NEW CHANGELOG ENTRY> -->
+
+<!-- <START NEW CHANGELOG ENTRY> -->
 ## 0.1.99
 * chore(deps): add ipywidgets and anywidget dependencies for cell monitoring by @rao23 in #468
 * feat(runtime-profile): executor configuration and machine type selection by @aditee-accenture in #460
