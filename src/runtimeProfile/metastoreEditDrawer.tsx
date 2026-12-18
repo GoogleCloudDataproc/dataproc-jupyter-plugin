@@ -904,6 +904,7 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
                   <TextField
                     id="hive-catalog-name"
                     label="Catalog Name *"
+                    placeholder="Catalog Name"
                     value={state.hiveCatalogName}
                     onChange={e => update({ hiveCatalogName: e.target.value })}
                     error={hiveCatalogNameError}

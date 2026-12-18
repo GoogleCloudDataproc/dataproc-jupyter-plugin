@@ -3955,7 +3955,7 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
           error={Boolean(initialExecutorsError)}
           InputLabelProps={{ shrink: true }}
         />
-        {initialExecutorsError && (
+        {initialExecutorsError ? (
           <div
             className="edit-drawer-error-text"
             id="initial-executors-error-text"
@@ -3965,6 +3965,8 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
             </span>
             <span>{initialExecutorsError}</span>
           </div>
+        ) : (
+          <div className="edit-drawer-helper-text">Minimum value is 2</div>
         )}
       </div>
 
@@ -3981,7 +3983,7 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
           error={Boolean(minExecutorsError)}
           InputLabelProps={{ shrink: true }}
         />
-        {minExecutorsError && (
+        {minExecutorsError ? (
           <div
             className="edit-drawer-error-text"
             id="minimum-executors-error-text"
@@ -3991,6 +3993,8 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
             </span>
             <span>{minExecutorsError}</span>
           </div>
+        ) : (
+          <div className="edit-drawer-helper-text">Minimum value is 2</div>
         )}
       </div>
 
@@ -4007,7 +4011,7 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
           error={Boolean(maxExecutorsError)}
           InputLabelProps={{ shrink: true }}
         />
-        {maxExecutorsError && (
+        {maxExecutorsError ? (
           <div
             className="edit-drawer-error-text"
             id="maximum-executors-error-text"
@@ -4017,6 +4021,8 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
             </span>
             <span>{maxExecutorsError}</span>
           </div>
+        ) : (
+          <div className="edit-drawer-helper-text">Maximum value is 2000</div>
         )}
       </div>
     </EditDrawer>
