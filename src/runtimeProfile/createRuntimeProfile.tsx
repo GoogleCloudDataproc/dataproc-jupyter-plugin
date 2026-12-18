@@ -62,6 +62,7 @@ import '../../style/runtimeProfile.css';
 import {
   AutoscalingEditDrawer,
   ExecutorAndDriverEditDrawer,
+  ExternalLinkIcon,
   FieldErrorIcon,
   NetworkSecurityEditDrawer,
   OtherCustomizationEditDrawer,
@@ -1984,6 +1985,7 @@ export const CreateRuntimeProfileComponent: React.FC<
                   }}
                 >
                   Learn more
+                  <ExternalLinkIcon />
                 </span>
               </div>
 
@@ -2072,6 +2074,7 @@ export const CreateRuntimeProfileComponent: React.FC<
                       }}
                     >
                       Learn more
+                      <ExternalLinkIcon />
                     </span>
                   </div>
                 </div>

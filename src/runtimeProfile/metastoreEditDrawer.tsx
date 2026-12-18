@@ -32,6 +32,7 @@ import {
 import { Notification } from '@jupyterlab/apputils';
 import { EditDrawer } from '../controls/EditDrawer';
 import { ProjectSelectorModal } from '../controls/ProjectSelectorModal';
+import { ExternalLinkIcon } from './runtimeProfileEditDrawers';
 import {
   CatalogSelectionMode,
   IMetastoreConfig,
@@ -903,6 +904,7 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
                   <TextField
                     id="hive-catalog-name"
                     label="Catalog Name *"
+                    placeholder="Catalog Name"
                     value={state.hiveCatalogName}
                     onChange={e => update({ hiveCatalogName: e.target.value })}
                     error={hiveCatalogNameError}
@@ -934,6 +936,7 @@ export const MetastoreEditDrawer: React.FC<IMetastoreEditDrawerProps> = ({
                 className="runtime-profile-learn-more"
               >
                 Learn more
+                <ExternalLinkIcon />
               </a>
             </div>
 

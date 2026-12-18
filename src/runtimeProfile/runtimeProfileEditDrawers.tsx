@@ -204,6 +204,19 @@ export const FieldErrorIcon: React.FC = () => (
   </svg>
 );
 
+export const ExternalLinkIcon: React.FC = () => (
+  <svg
+    className="edit-drawer-external-link-icon"
+    width="12"
+    height="12"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+  >
+    <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
+  </svg>
+);
+
 const SearchBucketIcon: React.FC = () => (
   <svg
     width="18"
@@ -1040,6 +1053,7 @@ export const RuntimeEnvironmentEditDrawer: React.FC<
               }}
             >
               Learn more
+              <ExternalLinkIcon />
             </span>
           </div>
         </div>
@@ -1389,6 +1403,7 @@ export const ExecutorAndDriverEditDrawer: React.FC<
             }}
           >
             Learn more
+            <ExternalLinkIcon />
           </span>
         </div>
 
@@ -1500,6 +1515,7 @@ export const ExecutorAndDriverEditDrawer: React.FC<
                 }}
               >
                 Learn more
+                <ExternalLinkIcon />
               </span>
             </div>
           </div>
@@ -2825,19 +2841,6 @@ export const NetworkSecurityEditDrawer: React.FC<
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const renderExternalLinkIcon = () => (
-    <svg
-      className="edit-drawer-external-link-icon"
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
-    </svg>
-  );
-
   const renderFieldHelpIcon = (tooltipText: string) => (
     <InputAdornment
       position="end"
@@ -3017,7 +3020,7 @@ export const NetworkSecurityEditDrawer: React.FC<
                     }}
                   >
                     Learn more
-                    {renderExternalLinkIcon()}
+                    <ExternalLinkIcon />
                   </span>
                 </div>
               </div>
@@ -3236,7 +3239,7 @@ export const NetworkSecurityEditDrawer: React.FC<
                       }}
                     >
                       Learn more
-                      {renderExternalLinkIcon()}
+                      <ExternalLinkIcon />
                     </span>
                   </div>
                 </div>
@@ -3439,6 +3442,7 @@ export const NetworkSecurityEditDrawer: React.FC<
                   }}
                 >
                   Learn more
+                  <ExternalLinkIcon />
                 </span>
               </div>
             </div>
@@ -3526,6 +3530,7 @@ export const NetworkSecurityEditDrawer: React.FC<
                     }}
                   >
                     Learn more
+                    <ExternalLinkIcon />
                   </span>
                 </div>
               </div>
@@ -3923,7 +3928,7 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
           error={Boolean(initialExecutorsError)}
           InputLabelProps={{ shrink: true }}
         />
-        {initialExecutorsError && (
+        {initialExecutorsError ? (
           <div
             className="edit-drawer-error-text"
             id="initial-executors-error-text"
@@ -3933,6 +3938,8 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
             </span>
             <span>{initialExecutorsError}</span>
           </div>
+        ) : (
+          <div className="edit-drawer-helper-text">Minimum value is 2</div>
         )}
       </div>
 
@@ -3949,7 +3956,7 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
           error={Boolean(minExecutorsError)}
           InputLabelProps={{ shrink: true }}
         />
-        {minExecutorsError && (
+        {minExecutorsError ? (
           <div
             className="edit-drawer-error-text"
             id="minimum-executors-error-text"
@@ -3959,6 +3966,8 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
             </span>
             <span>{minExecutorsError}</span>
           </div>
+        ) : (
+          <div className="edit-drawer-helper-text">Minimum value is 2</div>
         )}
       </div>
 
@@ -3975,7 +3984,7 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
           error={Boolean(maxExecutorsError)}
           InputLabelProps={{ shrink: true }}
         />
-        {maxExecutorsError && (
+        {maxExecutorsError ? (
           <div
             className="edit-drawer-error-text"
             id="maximum-executors-error-text"
@@ -3985,6 +3994,8 @@ export const AutoscalingEditDrawer: React.FC<IAutoscalingEditDrawerProps> = ({
             </span>
             <span>{maxExecutorsError}</span>
           </div>
+        ) : (
+          <div className="edit-drawer-helper-text">Maximum value is 2000</div>
         )}
       </div>
     </EditDrawer>
