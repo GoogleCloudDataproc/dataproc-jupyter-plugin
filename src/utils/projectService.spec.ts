@@ -38,7 +38,7 @@ jest.mock('@jupyterlab/apputils', () => ({
 }));
 
 import { Notification } from '@jupyterlab/apputils';
-import { listProjectsWithDetailsAPI } from './projectService';
+import { listProjectsWithDetailsAPI, projectListAPI } from './projectService';
 import { authApi, loggedFetch } from './utils';
 
 const mockAuth = authApi as jest.Mock;
@@ -53,13 +53,62 @@ const jsonResponse = (body: unknown, ok = true, status = 200) => ({
 
 const PROJECT = { projectId: 'alpha', name: 'Alpha', projectNumber: '1' };
 
+describe('projectListAPI', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAuth.mockResolvedValue({ project_id: 'p', access_token: 'token' });
+  });
+
+  it('lists project IDs filtered by project ID prefix', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ projects: [PROJECT] }));
+
+    await expect(projectListAPI('al')).resolves.toEqual(['alpha']);
+    const url = new URL(mockFetch.mock.calls[0][0]);
+    expect(url.origin + url.pathname).toBe(
+      'https://cloudresourcemanager.googleapis.com/v1/projects'
+    );
+    expect(url.searchParams.get('filter')).toBe('id:al*');
+    expect(url.searchParams.get('pageSize')).toBe('200');
+  });
+
+  it('quotes domain-scoped project IDs with wildcard inside quotes', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ projects: [] }));
+
+    await expect(projectListAPI('google.com:alpha')).resolves.toEqual([]);
+    const url = new URL(mockFetch.mock.calls[0][0]);
+    expect(url.searchParams.get('filter')).toBe('id:"google.com:alpha*"');
+  });
+
+  it('omits the filter when prefix is empty or whitespace', async () => {
+    mockFetch
+      .mockResolvedValueOnce(jsonResponse({}))
+      .mockResolvedValueOnce(jsonResponse({}));
+
+    await expect(projectListAPI('')).resolves.toEqual([]);
+    await expect(projectListAPI('   ')).resolves.toEqual([]);
+    expect(
+      new URL(mockFetch.mock.calls[0][0]).searchParams.get('filter')
+    ).toBeNull();
+    expect(
+      new URL(mockFetch.mock.calls[1][0]).searchParams.get('filter')
+    ).toBeNull();
+  });
+
+  it('returns no project IDs when signed out', async () => {
+    mockAuth.mockResolvedValueOnce(undefined);
+
+    await expect(projectListAPI('al')).resolves.toEqual([]);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('listProjectsWithDetailsAPI', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAuth.mockResolvedValue({ project_id: 'p', access_token: 'token' });
   });
 
-  it('lists projects with details, filtered by name prefix', async () => {
+  it('lists projects with details, filtered by name or ID prefix', async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse({ projects: [PROJECT] }));
 
     await expect(listProjectsWithDetailsAPI('al')).resolves.toEqual([PROJECT]);
@@ -67,16 +116,44 @@ describe('listProjectsWithDetailsAPI', () => {
     expect(url.origin + url.pathname).toBe(
       'https://cloudresourcemanager.googleapis.com/v1/projects'
     );
-    expect(url.searchParams.get('filter')).toBe('name:al*');
+    expect(url.searchParams.get('filter')).toBe('name:al* OR id:al*');
     expect(url.searchParams.get('pageSize')).toBe('200');
   });
 
-  it('lists all projects when no prefix is given', async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({}));
+  it('quotes and escapes queries containing spaces or special characters', async () => {
+    mockFetch
+      .mockResolvedValueOnce(jsonResponse({ projects: [] }))
+      .mockResolvedValueOnce(jsonResponse({ projects: [] }))
+      .mockResolvedValueOnce(jsonResponse({ projects: [] }));
+
+    await listProjectsWithDetailsAPI('My Project');
+    await listProjectsWithDetailsAPI('google.com:alpha');
+    await listProjectsWithDetailsAPI('foo"bar\\baz');
+
+    expect(new URL(mockFetch.mock.calls[0][0]).searchParams.get('filter')).toBe(
+      'name:"My Project*" OR id:"My Project*"'
+    );
+    expect(new URL(mockFetch.mock.calls[1][0]).searchParams.get('filter')).toBe(
+      'name:"google.com:alpha*" OR id:"google.com:alpha*"'
+    );
+    expect(new URL(mockFetch.mock.calls[2][0]).searchParams.get('filter')).toBe(
+      'name:"foo\\"bar\\\\baz*" OR id:"foo\\"bar\\\\baz*"'
+    );
+  });
+
+  it('lists all projects when no prefix or only whitespace is given', async () => {
+    mockFetch
+      .mockResolvedValueOnce(jsonResponse({}))
+      .mockResolvedValueOnce(jsonResponse({}));
 
     await expect(listProjectsWithDetailsAPI()).resolves.toEqual([]);
-    const url = new URL(mockFetch.mock.calls[0][0]);
-    expect(url.searchParams.get('filter')).toBeNull();
+    await expect(listProjectsWithDetailsAPI('   ')).resolves.toEqual([]);
+    expect(
+      new URL(mockFetch.mock.calls[0][0]).searchParams.get('filter')
+    ).toBeNull();
+    expect(
+      new URL(mockFetch.mock.calls[1][0]).searchParams.get('filter')
+    ).toBeNull();
   });
 
   it('returns no projects when signed out', async () => {

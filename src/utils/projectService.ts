@@ -29,6 +29,19 @@ export interface IProjectInfo {
   projectNumber?: string;
 }
 
+const UNQUOTED_FILTER_VALUE_REGEX = /^[\w.*-]+$/;
+
+// Leave plain tokens unquoted so Cloud Resource Manager v1 keeps token-prefix
+// matching (e.g. `id:kokoro*` -> `dataproc-kokoro-tests`). Quote values with
+// special characters like `:` or spaces, keeping `*` inside the quotes.
+const formatProjectFilterValue = (prefix: string): string => {
+  if (UNQUOTED_FILTER_VALUE_REGEX.test(prefix)) {
+    return `${prefix}*`;
+  }
+  const escaped = prefix.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return `"${escaped}*"`;
+};
+
 export const projectListAPI = async (prefix: string): Promise<string[]> => {
   const credentials = await authApi();
   const { CLOUD_RESOURCE_MANAGER } = await gcpServiceUrls;
@@ -36,8 +49,12 @@ export const projectListAPI = async (prefix: string): Promise<string[]> => {
     return [];
   }
   const requestUrl = new URL(CLOUD_RESOURCE_MANAGER);
-  if (prefix.length > 0) {
-    requestUrl.searchParams.append('filter', `name:${prefix}*`);
+  const trimmedPrefix = prefix.trim();
+  if (trimmedPrefix.length > 0) {
+    requestUrl.searchParams.append(
+      'filter',
+      `id:${formatProjectFilterValue(trimmedPrefix)}`
+    );
   }
   requestUrl.searchParams.append('pageSize', '200');
   const resp = await loggedFetch(requestUrl.toString(), {
@@ -63,8 +80,14 @@ export const listProjectsWithDetailsAPI = async (
       return [];
     }
     const requestUrl = new URL(CLOUD_RESOURCE_MANAGER);
-    if (prefix.length > 0) {
-      requestUrl.searchParams.append('filter', `name:${prefix}*`);
+    const trimmedPrefix = prefix.trim();
+    if (trimmedPrefix.length > 0) {
+      const filterValue = formatProjectFilterValue(trimmedPrefix);
+      // Explicit OR is required because v1/projects evaluates adjacent terms as AND.
+      requestUrl.searchParams.append(
+        'filter',
+        `name:${filterValue} OR id:${filterValue}`
+      );
     }
     requestUrl.searchParams.append('pageSize', '200');
     const resp = await loggedFetch(requestUrl.toString(), {
