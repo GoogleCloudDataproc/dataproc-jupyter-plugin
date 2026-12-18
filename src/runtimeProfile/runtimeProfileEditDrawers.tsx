@@ -217,18 +217,6 @@ export const ExternalLinkIcon: React.FC = () => (
   </svg>
 );
 
-const CreateBucketIcon: React.FC = () => (
-  <svg
-    width="18"
-    height="18"
-    viewBox="0 0 24 24"
-    fill="currentColor"
-    aria-hidden="true"
-  >
-    <path d="M3 6h18v2l-2 12H5L3 8V6zm8 4v3H8v2h3v3h2v-3h3v-2h-3v-3h-2zM7 3h10v2H7V3z" />
-  </svg>
-);
-
 const SearchBucketIcon: React.FC = () => (
   <svg
     width="18"
@@ -517,21 +505,6 @@ export const SelectBucketEditDrawer: React.FC<ISelectBucketEditDrawerProps> = ({
               </FormControl>
             )}
           </div>
-
-          <button
-            type="button"
-            id="bucket-browser-create-btn"
-            className="bucket-browser-icon-btn"
-            onClick={() => {
-              setNewBucketName('');
-              setCreateBucketError('');
-              setExpandBucketLabels(false);
-              setIsCreateBucketOpen(true);
-            }}
-            aria-label="Create bucket"
-          >
-            <CreateBucketIcon />
-          </button>
 
           <button
             type="button"

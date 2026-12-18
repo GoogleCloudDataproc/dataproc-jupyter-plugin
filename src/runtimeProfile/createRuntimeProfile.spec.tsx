@@ -1523,7 +1523,7 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     );
   });
 
-  it('supports browsing buckets, viewing bucket files, searching buckets, and opening create bucket placeholder drawer', async () => {
+  it('supports browsing buckets, viewing bucket files, and searching buckets', async () => {
     jest
       .spyOn(mockService, 'getStorageBuckets')
       .mockResolvedValue(['bucket-alpha', 'bucket-beta']);
@@ -1625,21 +1625,9 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     ) as HTMLInputElement;
     expect(searchInput).not.toBeNull();
 
-    // 4. Click create bucket icon -> opens Create a bucket drawer
-    const createBucketBtn = document.body.querySelector(
-      '#bucket-browser-create-btn'
-    ) as HTMLButtonElement;
-    await act(async () => {
-      createBucketBtn.click();
-    });
-    const updatedTitles = Array.from(
-      document.body.querySelectorAll('.edit-drawer-title')
-    ).map(el => el.textContent);
-    expect(updatedTitles).toContain('Create a bucket');
-    expect(document.body.querySelector('.create-bucket-steps')).not.toBeNull();
     expect(
-      document.body.querySelector('#create-bucket-name-input')
-    ).not.toBeNull();
+      document.body.querySelector('#bucket-browser-create-btn')
+    ).toBeNull();
   });
 
   it('validates Runtime profile name and Cloud Storage Staging bucket in RuntimeEnvironmentEditDrawer', async () => {
