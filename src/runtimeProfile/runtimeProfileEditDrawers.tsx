@@ -2185,11 +2185,8 @@ export const NetworkSecurityEditDrawer: React.FC<
 
     const fetchSharedVpcHostProject = async () => {
       try {
-        const { targetProject, targetRegion } = await resolveProjectAndRegion();
-        const host = await service.getSharedVpcHostProject!(
-          targetProject,
-          targetRegion
-        );
+        const { targetProject } = await resolveProjectAndRegion();
+        const host = await service.getSharedVpcHostProject!(targetProject);
         if (isMounted && host) {
           setHostProjectId(prev => prev || host);
         }
@@ -2243,7 +2240,9 @@ export const NetworkSecurityEditDrawer: React.FC<
             .map(normalizeSubnetworkOption)
             .filter(opt => Boolean(opt.name));
           setFetchedSharedSubnetworks(subs);
-          if (sharedResult.hostProjectId !== undefined) {
+          // Keep an already-resolved host name if this lookup failed to
+          // resolve one (it returns '' on error).
+          if (sharedResult.hostProjectId) {
             setHostProjectId(sharedResult.hostProjectId);
           }
           if (subs.length > 0) {

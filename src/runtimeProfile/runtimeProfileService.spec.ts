@@ -1045,10 +1045,7 @@ describe('RuntimeProfileService', () => {
           .mockResolvedValue(JSON.stringify({ name: 'google.com:host-vpc' }))
       });
 
-      const result = await service.getSharedVpcHostProject(
-        'service-project',
-        'us-central1'
-      );
+      const result = await service.getSharedVpcHostProject('service-project');
 
       expect(result).toBe('google.com:host-vpc');
       expect(loggedFetch).toHaveBeenCalledTimes(1);
@@ -1078,8 +1075,7 @@ describe('RuntimeProfileService', () => {
           });
 
           const result = await service.getSharedVpcHostProject(
-            'service-project',
-            'us-central1'
+            'service-project'
           );
 
           expect(result).toBe('');
@@ -1104,10 +1100,7 @@ describe('RuntimeProfileService', () => {
           new Error('network down')
         );
 
-        const result = await service.getSharedVpcHostProject(
-          'service-project',
-          'us-central1'
-        );
+        const result = await service.getSharedVpcHostProject('service-project');
 
         expect(result).toBe('');
         expect(notifySpy).not.toHaveBeenCalled();

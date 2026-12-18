@@ -3010,6 +3010,42 @@ describe('CreateRuntimeProfileComponent UI & Service', () => {
     ).toBe('shared-sub');
   });
 
+  it('keeps the resolved host project in the title when the shared subnetwork fetch cannot resolve a host', async () => {
+    jest
+      .spyOn(mockService, 'getSharedVpcHostProject')
+      .mockResolvedValue('my-host-project');
+    jest
+      .spyOn(mockService, 'getSharedVpcSubnetworks')
+      .mockResolvedValue({ hostProjectId: '', subnetworks: [] });
+
+    await act(async () => {
+      root.render(<CreateRuntimeProfileComponent service={mockService} />);
+    });
+    await expandAdditionalConfig();
+
+    const editButtons = container.querySelectorAll(
+      '.section-detail-edit-button'
+    );
+    await act(async () => {
+      (editButtons[4] as HTMLButtonElement).click();
+    });
+    expect(document.body.textContent).toContain(
+      'Networks shared from host project: "my-host-project"'
+    );
+
+    const sharedRadio = document.body.querySelector(
+      '#edit-network-source-shared'
+    ) as HTMLInputElement;
+    await act(async () => {
+      sharedRadio.click();
+    });
+
+    // The failed lookup ('' host) must not clear the already-resolved name.
+    expect(document.body.textContent).toContain(
+      'Networks shared from host project: "my-host-project"'
+    );
+  });
+
   it.each([
     ['returns no host project', () => Promise.resolve('')],
     ['fails', () => Promise.reject(new Error('xpn lookup failed'))]
