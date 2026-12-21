@@ -58,13 +58,15 @@ function ApiEnableDialog({
         <Button onClick={onCancel} color="inherit">
           Cancel
         </Button>
-        <Button 
-          onClick={handleEnableClick} 
-          variant="contained" 
-          color="primary"
-        >
-          Enable
-        </Button>
+        {enableLink && (
+          <Button
+            onClick={handleEnableClick}
+            variant="contained"
+            color="primary"
+          >
+            Enable
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );
