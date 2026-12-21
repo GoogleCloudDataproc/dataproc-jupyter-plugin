@@ -36,6 +36,7 @@ describe('ApiEnableDialog', () => {
       root.unmount();
     });
     container.remove();
+    jest.restoreAllMocks();
   });
 
   it('shows Enable button and opens enableLink when provided', async () => {
@@ -66,7 +67,6 @@ describe('ApiEnableDialog', () => {
     });
     expect(openSpy).toHaveBeenCalledWith(link, '_blank');
     expect(onEnable).toHaveBeenCalledTimes(1);
-    openSpy.mockRestore();
   });
 
   it('hides Enable button when enableLink is empty', async () => {

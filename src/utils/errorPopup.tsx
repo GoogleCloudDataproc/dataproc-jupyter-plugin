@@ -23,7 +23,7 @@ import {
   DialogContentText,
   DialogTitle
 } from '@mui/material';
-import { getConsoleUrl } from './consoleUrl';
+import { resolveConsoleOrigin } from './consoleUrl';
 
 const CONSOLE_HOST_PATTERN = /^console(\.[a-z0-9-]+)?\.cloud\.google\.com$/i;
 
@@ -44,7 +44,7 @@ function isAllowedAuthorizationUrl(rawUrl: string): boolean {
   if (!isConsoleHost) {
     return true;
   }
-  const allowedOrigin = getConsoleUrl('');
+  const allowedOrigin = resolveConsoleOrigin();
   return allowedOrigin !== null && parsed.origin === allowedOrigin;
 }
 

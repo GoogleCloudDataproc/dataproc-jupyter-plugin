@@ -27,7 +27,7 @@ import {
   VIEW_LOGS_SESSION_PATH,
   gcpServiceUrls
 } from './const';
-import { getConsoleUrl } from './consoleUrl';
+import { getConsoleUrl, resolveConsoleOrigin } from './consoleUrl';
 import { authApi, loggedFetch } from './utils';
 import { DataprocLoggingService, LOG_LEVEL } from '../utils/loggingService';
 
@@ -141,7 +141,7 @@ function ViewLogs({
         `${VIEW_LOGS_CLUSTER_PATH}"${clusterInfo.clusterName}" resource.labels.cluster_uuid="${clusterInfo.clusterUuid}"?project=${projectName}`
       )
     : null;
-  const canOpenConsole = getConsoleUrl('') !== null;
+  const canOpenConsole = resolveConsoleOrigin() !== null;
 
   return (
     <>

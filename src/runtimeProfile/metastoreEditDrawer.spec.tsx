@@ -606,28 +606,32 @@ describe('MetastoreEditDrawer interactions', () => {
       const getOptionSpy = jest
         .spyOn(PageConfig, 'getOption')
         .mockImplementation((key: string) => options[key] ?? '');
-      (metastoreServiceListAPI as jest.Mock).mockRejectedValueOnce(
-        Object.assign(
-          new Error(
-            'Dataproc Metastore API has not been used in project my-project before or it is disabled'
-          ),
-          { errorResponse: { error: { code: 403 } } }
-        )
-      );
+      try {
+        (metastoreServiceListAPI as jest.Mock).mockRejectedValueOnce(
+          Object.assign(
+            new Error(
+              'Dataproc Metastore API has not been used in project my-project before or it is disabled'
+            ),
+            { errorResponse: { error: { code: 403 } } }
+          )
+        );
 
-      await renderDrawer();
-      await click(cards()[1]);
-      await wait();
+        await renderDrawer();
+        await click(cards()[1]);
+        await wait();
 
-      const dialog = document.body.querySelector('[role="dialog"]');
-      expect(dialog).not.toBeNull();
-      expect(dialog?.textContent).toContain(METASTORE_API_NOT_ENABLED_MESSAGE);
-      const enableBtn = Array.from(
-        dialog?.querySelectorAll('button') ?? []
-      ).find(b => b.textContent?.trim() === 'Enable');
-      expect(enableBtn).toBeUndefined();
-
-      getOptionSpy.mockRestore();
+        const dialog = document.body.querySelector('[role="dialog"]');
+        expect(dialog).not.toBeNull();
+        expect(dialog?.textContent).toContain(
+          METASTORE_API_NOT_ENABLED_MESSAGE
+        );
+        const enableBtn = Array.from(
+          dialog?.querySelectorAll('button') ?? []
+        ).find(b => b.textContent?.trim() === 'Enable');
+        expect(enableBtn).toBeUndefined();
+      } finally {
+        getOptionSpy.mockRestore();
+      }
     }
   );
 

@@ -18,9 +18,8 @@
 import { PageConfig } from '@jupyterlab/coreutils';
 import {
   GLOBAL_CONSOLE_ORIGIN,
-  getConsoleOrigin,
   getConsoleUrl,
-  isConsoleOriginManaged
+  resolveConsoleOrigin
 } from './consoleUrl';
 
 describe('consoleUrl', () => {
@@ -39,78 +38,35 @@ describe('consoleUrl', () => {
     getOptionSpy.mockRestore();
   });
 
-  describe('getConsoleOrigin', () => {
+  describe('resolveConsoleOrigin', () => {
     it.each([
       'https://console.cloud.google.com',
       'https://console.us.cloud.google.com',
       'https://console.eu.cloud.google.com'
-    ])('returns %s when valid', origin => {
+    ])('returns valid %s when unmanaged', origin => {
       mockPageConfig({ consoleOrigin: origin });
-      expect(getConsoleOrigin()).toBe(origin);
+      expect(resolveConsoleOrigin()).toBe(origin);
     });
 
     it.each([
-      '',
-      'https://evil.com',
-      'http://console.cloud.google.com',
-      'javascript:alert(1)',
-      'https://console.us-1.cloud.google.com',
-      'https://console.cloud.google.com/'
-    ])('returns null for invalid origin %j', origin => {
-      mockPageConfig({ consoleOrigin: origin });
-      expect(getConsoleOrigin()).toBeNull();
-    });
-  });
-
-  describe('isConsoleOriginManaged', () => {
-    it('returns true only when consoleOriginManaged is "true"', () => {
-      mockPageConfig({ consoleOriginManaged: 'true' });
-      expect(isConsoleOriginManaged()).toBe(true);
-    });
-
-    it.each(['', 'false', 'TRUE', '1'])(
-      'returns false when consoleOriginManaged is %j',
-      value => {
-        mockPageConfig({ consoleOriginManaged: value });
-        expect(isConsoleOriginManaged()).toBe(false);
-      }
-    );
-  });
-
-  describe('getConsoleUrl', () => {
-    it('uses valid consoleOrigin when unmanaged', () => {
-      mockPageConfig({ consoleOrigin: 'https://console.eu.cloud.google.com' });
-      expect(getConsoleUrl('/dataproc/clusters')).toBe(
-        'https://console.eu.cloud.google.com/dataproc/clusters'
-      );
-    });
-
-    it('uses valid consoleOrigin when managed', () => {
+      'https://console.cloud.google.com',
+      'https://console.us.cloud.google.com',
+      'https://console.eu.cloud.google.com'
+    ])('returns valid %s when managed', origin => {
       mockPageConfig({
-        consoleOrigin: 'https://console.us.cloud.google.com',
+        consoleOrigin: origin,
         consoleOriginManaged: 'true'
       });
-      expect(getConsoleUrl('/dataproc/clusters')).toBe(
-        'https://console.us.cloud.google.com/dataproc/clusters'
-      );
-    });
-
-    it('uses valid global consoleOrigin when managed', () => {
-      mockPageConfig({
-        consoleOrigin: GLOBAL_CONSOLE_ORIGIN,
-        consoleOriginManaged: 'true'
-      });
-      expect(getConsoleUrl('/dataproc/clusters')).toBe(
-        `${GLOBAL_CONSOLE_ORIGIN}/dataproc/clusters`
-      );
+      expect(resolveConsoleOrigin()).toBe(origin);
     });
 
     it('returns null when consoleOrigin is missing and host is managed', () => {
       mockPageConfig({ consoleOriginManaged: 'true' });
-      expect(getConsoleUrl('/dataproc/clusters')).toBeNull();
+      expect(resolveConsoleOrigin()).toBeNull();
     });
 
     it.each([
+      '',
       'https://evil.com',
       'http://console.cloud.google.com',
       'javascript:alert(1)',
@@ -123,17 +79,48 @@ describe('consoleUrl', () => {
           consoleOrigin: origin,
           consoleOriginManaged: 'true'
         });
-        expect(getConsoleUrl('/dataproc/clusters')).toBeNull();
+        expect(resolveConsoleOrigin()).toBeNull();
       }
     );
 
     it.each([
       {},
       { consoleOriginManaged: 'false' },
+      { consoleOriginManaged: 'TRUE' },
+      { consoleOriginManaged: '1' },
       { consoleOrigin: 'https://evil.com' },
       { consoleOrigin: 'https://evil.com', consoleOriginManaged: 'false' }
     ])('falls back to global Console when unmanaged (%j)', options => {
       mockPageConfig(options);
+      expect(resolveConsoleOrigin()).toBe(GLOBAL_CONSOLE_ORIGIN);
+    });
+  });
+
+  describe('getConsoleUrl', () => {
+    it('appends path to valid consoleOrigin when unmanaged', () => {
+      mockPageConfig({ consoleOrigin: 'https://console.eu.cloud.google.com' });
+      expect(getConsoleUrl('/dataproc/clusters')).toBe(
+        'https://console.eu.cloud.google.com/dataproc/clusters'
+      );
+    });
+
+    it('appends path to valid consoleOrigin when managed', () => {
+      mockPageConfig({
+        consoleOrigin: 'https://console.us.cloud.google.com',
+        consoleOriginManaged: 'true'
+      });
+      expect(getConsoleUrl('/dataproc/clusters')).toBe(
+        'https://console.us.cloud.google.com/dataproc/clusters'
+      );
+    });
+
+    it('returns null when origin cannot be resolved on a managed host', () => {
+      mockPageConfig({ consoleOriginManaged: 'true' });
+      expect(getConsoleUrl('/dataproc/clusters')).toBeNull();
+    });
+
+    it('falls back to global Console when unmanaged', () => {
+      mockPageConfig();
       expect(getConsoleUrl('/dataproc/clusters')).toBe(
         `${GLOBAL_CONSOLE_ORIGIN}/dataproc/clusters`
       );

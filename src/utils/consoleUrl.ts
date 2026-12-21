@@ -22,22 +22,21 @@ export const GLOBAL_CONSOLE_ORIGIN = 'https://console.cloud.google.com';
 const CONSOLE_ORIGIN_PATTERN =
   /^https:\/\/console(\.[a-z]+)?\.cloud\.google\.com$/;
 
-export function getConsoleOrigin(): string | null {
+export function resolveConsoleOrigin(): string | null {
   const origin = PageConfig.getOption('consoleOrigin');
-  return CONSOLE_ORIGIN_PATTERN.test(origin) ? origin : null;
-}
-
-export function isConsoleOriginManaged(): boolean {
-  return PageConfig.getOption('consoleOriginManaged') === 'true';
+  if (CONSOLE_ORIGIN_PATTERN.test(origin)) {
+    return origin;
+  }
+  return PageConfig.getOption('consoleOriginManaged') === 'true'
+    ? null
+    : GLOBAL_CONSOLE_ORIGIN;
 }
 
 export function getConsoleUrl(
   path: string,
   options?: { globalOnly?: boolean }
 ): string | null {
-  const origin =
-    getConsoleOrigin() ??
-    (isConsoleOriginManaged() ? null : GLOBAL_CONSOLE_ORIGIN);
+  const origin = resolveConsoleOrigin();
   if (origin === null) {
     return null;
   }
