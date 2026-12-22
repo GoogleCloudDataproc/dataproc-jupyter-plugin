@@ -1,5 +1,10 @@
 # Changelog
 <!-- <START NEW CHANGELOG ENTRY> -->
+## 0.2.1
+* Build Cloud Console Links from the Host's Console Origin by @durczokj in #577
+<!-- <END NEW CHANGELOG ENTRY> -->
+
+<!-- <START NEW CHANGELOG ENTRY> -->
 ## 0.2.0
 * Added flag to toggle Runtime Profile and legacy Runtime Template components by @srinivasan-acn in #508
 * fix(runtime-profile): show Shared VPC host project in Network & security drawer on open by @aditee-accenture in #576
