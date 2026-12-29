@@ -35,14 +35,13 @@ class Client:
 
     async def get_latest_version(self, package_name):
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    f"https://pypi.org/pypi/{package_name}/json",
-                    timeout=aiohttp.ClientTimeout(total=3),
-                ) as response:
-                    response.raise_for_status()
-                    data = await response.json()
-                    return data["info"]["version"]
+            async with self.client_session.get(
+                f"https://pypi.org/pypi/{package_name}/json",
+                timeout=aiohttp.ClientTimeout(total=3),
+            ) as response:
+                response.raise_for_status()
+                data = await response.json()
+                return data["info"]["version"]
 
         except Exception as e:
             self.log.exception("Error fetching jupyter lab version")
