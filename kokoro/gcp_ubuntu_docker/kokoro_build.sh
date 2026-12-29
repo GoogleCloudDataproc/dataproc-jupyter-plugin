@@ -33,6 +33,8 @@ sudo apt-get --assume-yes install python3 python3-pip nodejs python3-venv
 # Install latest jupyter lab and build.
 python -m venv --copies latest
 source latest/bin/activate
+python -m pip install --upgrade pip
+pip --version
 pip install "jupyterlab>=4.0.0,<4.3.0" build
 
 # --- Build and Stage Sparkmonitor from Piper using npm ---
@@ -85,6 +87,8 @@ deactivate
 cd "${KOKORO_ARTIFACTS_DIR}/github/dataproc-jupyter-plugin"
 python -m venv --copies version_366
 source version_366/bin/activate
+python -m pip install --upgrade pip
+pip --version
 pip install  --force-reinstall "jupyterlab==3.6.6"
 pip install dist/*.whl
 jupyter server extension enable dataproc_jupyter_plugin
